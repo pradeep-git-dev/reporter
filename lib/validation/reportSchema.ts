@@ -17,6 +17,8 @@ export const facultyMemberSchema = z.object({
 
 export const academicDetailsSchema = z.object({
   collegeName: safeText(200).min(1, "College name is required"),
+  logoWidthPt: z.number().min(16).max(144).optional(),
+  logoHeightPt: z.number().min(16).max(144).optional(),
   collegeLogo: z
     .string()
     .optional()
@@ -108,6 +110,19 @@ export const reportPageSchema = z.object({
   enabled: z.boolean(),
   placement: z.enum(["front", "back"]),
   coverVariant: z.enum(["classic", "bordered", "modern", "university"]).optional(),
+  replaceLayout: z.boolean().optional(),
+  style: z.object({
+    fontFamily: z.enum(["LiberationSerif", "LiberationSans", "Roboto", "LiberationMono"]).optional(),
+    bodyFontSize: z.number().min(8).max(20).optional(),
+    textAlign: z.enum(["justify", "left", "center", "right"]).optional(),
+    paragraphSpacingPt: z.number().min(0).max(36).optional(),
+    headingAlign: z.enum(["justify", "left", "center", "right"]).optional(),
+    headingSize: z.number().min(12).max(32).optional(),
+    uppercaseHeading: z.boolean().optional(),
+    hideHeader: z.boolean().optional(),
+    hideFooter: z.boolean().optional(),
+    hideBorder: z.boolean().optional(),
+  }).optional(),
   content: tipTapDocSchema.optional(),
   subtitle: safeText(300).optional(),
 });
@@ -117,6 +132,17 @@ export const chapterItemSchema = z.object({
   title: safeText(200).min(1, "Chapter title is required"),
   content: tipTapDocSchema,
 });
+
+const runningLineSchema = z.object({
+  enabled: z.boolean(),
+  text: safeText(240),
+  alignment: z.enum(["left", "center", "right"]),
+  separator: z.boolean(),
+  fontSize: z.number().min(7).max(18),
+  spacingPt: z.number().min(0).max(20),
+  hideOnCover: z.boolean(),
+});
+const runningMatterSchema = z.object({ preliminary: runningLineSchema, main: runningLineSchema });
 
 export const formattingSettingsSchema = z.object({
   presetId: safeText(64).min(1),
@@ -146,7 +172,8 @@ export const formattingSettingsSchema = z.object({
     widthPt: z.number().min(0.25).max(4),
     insetPt: z.number().min(8).max(56),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Color must be hex #RRGGBB"),
-    style: z.enum(["single", "double"]),
+    style: z.enum(["single", "double", "dashed", "dotted"]),
+    scope: z.enum(["all", "cover", "preliminary", "main"]).optional(),
   }),
   chapterHeadingStyle: z.enum([
     "chapter_prefix_centered",
@@ -157,6 +184,10 @@ export const formattingSettingsSchema = z.object({
   chapterPageBreak: z.boolean(),
   autoNumberChapters: z.boolean(),
   autoNumberSections: z.boolean(),
+  headingNumberStyle: z.enum(["none", "chapter", "multilevel", "sequential"]).optional(),
+  headingLevels: z.array(z.number().int().min(2).max(4)).max(3).optional(),
+  headers: runningMatterSchema.optional(),
+  footers: runningMatterSchema.optional(),
   tableFontSize: z.number().min(7).max(16),
 });
 
@@ -166,6 +197,10 @@ export const pageNumberingSettingsSchema = z.object({
   alignment: z.enum(["left", "center", "right"]),
   hiddenPageIds: z.array(safeText(64)).max(50),
   romanStartPageId: safeText(64).nullable(),
+  preliminaryStyle: z.enum(["roman", "arabic"]).optional(),
+  mainStyle: z.enum(["roman", "arabic"]).optional(),
+  hideCover: z.boolean().optional(),
+  fontSize: z.number().min(7).max(18).optional(),
   romanStartNumber: z.number().int().min(1).max(100),
   arabicStartTarget: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("first_chapter") }),
@@ -179,6 +214,7 @@ export const pageNumberingSettingsSchema = z.object({
     includeFrontMatter: z.boolean(),
     includeBackMatter: z.boolean(),
     dotLeader: z.boolean(),
+    style: z.enum(["table", "list", "dotted"]).optional(),
   }),
 });
 

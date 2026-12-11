@@ -17,3 +17,11 @@
 - Added endpoint tests for real PDF output, matching page counts, and input validation.
 - Verified a 14-page urban bus reliability report in Chrome against the production server. The workflow covered team edits, template selection, a TipTap table and page break, draft restoration, preview navigation, a byte-for-byte download check, and mobile-width layout.
 - Lint, TypeScript, all 17 tests, and the Turbopack production build passed.
+
+## Phase 2 user feedback
+
+- Hardened IndexedDB autosave, added backward-compatible draft restoration and a confirmed reset, and verified tab switching, refresh, and close/reopen against the production build.
+- Added editable academic templates and placeholder substitution, logo upload and sizing, independent margins with unit conversion, numbering and running text controls, scoped borders, and three TOC styles.
+- Added page jumps, first and last controls, zoom, fit-to-page, and page retention on PDF regeneration.
+- Verified the production workflow in Chrome with a 20-page academic report containing four chapters and tables. Inspected the generated PDF for the requested margins, Roman numbering, TOC labels, edited acknowledgment, scoped running text, dashed borders, and logo removal. The download matched the preview response byte for byte.
+- Lint, TypeScript, all 21 automated tests, and the Turbopack production build passed.

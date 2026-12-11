@@ -22,6 +22,7 @@ export function Builder() {
   const [report, setReport] = useState<ReportConfig>();
   const [section, setSection] = useState<(typeof sections)[number]>("Details");
   const [draftStatus, setDraftStatus] = useState("Opening local draft…");
+  const [previewPage, setPreviewPage] = useState(1);
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,9 +64,9 @@ export function Builder() {
     };
   }, []);
 
-  function update(changes: Partial<ReportConfig>) {
+  function update(changes: Partial<ReportConfig> | ((current: ReportConfig) => Partial<ReportConfig>)) {
     if (!latest.current) return;
-    const next = { ...latest.current, ...changes };
+    const next = { ...latest.current, ...(typeof changes === "function" ? changes(latest.current) : changes) };
     latest.current = next;
     setReport(next);
     if (!store.current) return;
@@ -80,6 +81,7 @@ export function Builder() {
     if (!window.confirm("Reset this draft to the sample report? Your edits will be replaced.")) return;
     update(createDefaultReportConfig());
     setDraftKey((key) => key + 1);
+    setPreviewPage(1);
     setPreview(undefined);
     setSection("Details");
     setError("");
@@ -128,10 +130,10 @@ export function Builder() {
               {sections.map((label) => <button key={label} type="button" aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}
             </nav>
             <section className="panel" key={draftKey}>
-              {section === "Details" && <AcademicFields academic={report.academic} onChange={(academic) => update({ academic: { ...report.academic, ...academic } })} />}
-              {section === "Templates" && <Templates pages={report.pages} onChange={(pages) => update({ pages })} />}
-              {section === "Chapters" && <Chapters chapters={report.chapters} onChange={(chapters) => update({ chapters })} />}
-              {section === "Formatting" && <FormatFields format={report.formatting} numbering={report.numbering} onFormat={(formatting) => update({ formatting })} onNumbering={(numbering) => update({ numbering })} />}
+              {section === "Details" && <AcademicFields academic={report.academic} onChange={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} />}
+              {section === "Templates" && <Templates pages={report.pages} format={report.formatting} onChange={(pages) => update({ pages })} />}
+              {section === "Chapters" && <Chapters chapters={report.chapters} format={report.formatting} onChange={(chapters) => update({ chapters })} />}
+              {section === "Formatting" && <FormatFields academic={report.academic} pages={report.pages} chapters={report.chapters} onAcademic={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} format={report.formatting} numbering={report.numbering} onFormat={(formatting) => update({ formatting })} onNumbering={(numbering) => update({ numbering })} />}
             </section>
           </div>
           <section className="panel preview-panel" aria-label="PDF preview">
@@ -139,7 +141,7 @@ export function Builder() {
             {preview ? (
               <>
                 {preview.snapshot !== report && <p className="notice">This PDF is from an earlier draft. Generate a new preview to include your edits.</p>}
-                <PdfPreview key={preview.version} bytes={preview.bytes} filename={preview.filename} />
+                <PdfPreview key={preview.version} bytes={preview.bytes} filename={preview.filename} initialPage={previewPage} onPageChange={setPreviewPage} />
               </>
             ) : <div className="preview-empty">Generate a preview to review your report page by page.</div>}
           </section>

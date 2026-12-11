@@ -1,3 +1,4 @@
+import { templateParagraphs } from "./template-content";
 import type { Column, Content, TableCell } from "pdfmake/interfaces";
 import type {
   AcademicDetails,
@@ -43,9 +44,10 @@ function formatStudentsInline(academic: AcademicDetails): string {
     .join(", ");
 }
 
-function interpolateTemplateText(
+export function interpolateTemplateText(
   text: string,
-  academic: AcademicDetails
+  academic: AcademicDetails,
+  extra: Record<string, string> = {}
 ): string {
   const reportTypeLabel = getReportTypeLabel(
     academic.reportType,
@@ -69,11 +71,11 @@ function interpolateTemplateText(
     "{{place}}": academic.place ?? "",
   };
 
-  let result = text;
-  for (const [token, value] of Object.entries(replacements)) {
-    result = result.split(token).join(value);
-  }
-  return result;
+  replacements["{{studentName}}"] = academic.students[0]?.name ?? "";
+  replacements["{{rollNumber}}"] = academic.students[0]?.rollNumber ?? "";
+  return text.replace(/\{\{(\w+)\}\}/g, (token, key: string) =>
+    Object.hasOwn(extra, key) ? extra[key] : replacements[token] ?? token);
+
 }
 
 function interpolateTipTapDoc(
@@ -104,7 +106,7 @@ function buildLogoNode(
   if (!academic.collegeLogo || !academic.collegeLogo.trim()) return null;
   return {
     image: academic.collegeLogo,
-    fit: [fitSize, fitSize],
+    fit: [academic.logoWidthPt ?? fitSize, academic.logoHeightPt ?? fitSize],
     alignment,
     margin: [0, 4, 0, 8],
   };
@@ -403,7 +405,7 @@ function renderCoverModern(
   isFirst: boolean,
   printableWidthPt: number
 ): Content {
-  const logo = buildLogoNode(academic, 56, "left");
+  const logo = buildLogoNode(academic, 56, "center");
   const baseSize = Math.min(12, Math.max(10, formatting.bodyFontSize));
   const reportLabel = getReportTypeLabel(
     academic.reportType,
@@ -722,15 +724,16 @@ function renderCoverPage(
 function renderPageHeading(
   title: string,
   formatting: FormattingSettings,
-  id: string
+  id: string,
+  style?: ReportPage["style"]
 ): Content {
   return withNodeId(
     {
       headlineLevel: 1,
-      text: title.toUpperCase(),
+      text: style?.uppercaseHeading === false ? title : title.toUpperCase(),
       bold: true,
-      fontSize: formatting.chapterHeadingSize,
-      alignment: "center",
+      fontSize: style?.headingSize ?? formatting.chapterHeadingSize,
+      alignment: style?.headingAlign ?? "center",
       margin: [0, 4, 0, 16],
     },
     id
@@ -739,11 +742,10 @@ function renderPageHeading(
 
 function buildCustomOrDefaultBody(
   page: ReportPage,
-  defaultParagraphs: string[],
   ctx: TemplateRenderContext
 ): Content[] {
   const { academic, formatting } = ctx.report;
-  if (page.content && page.content.content && page.content.content.length > 0) {
+  if (page.content) {
     const interpolated = interpolateTipTapDoc(page.content, academic);
     return convertTipTapToPdfMake(interpolated, {
       idPrefix: page.id,
@@ -753,7 +755,7 @@ function buildCustomOrDefaultBody(
     }).content;
   }
 
-  return defaultParagraphs.map((p) => ({
+  return (templateParagraphs[page.type] ?? []).map((p) => ({
     text: interpolateTemplateText(p, academic),
     alignment: formatting.textAlign,
     lineHeight: formatting.lineHeight,
@@ -796,8 +798,9 @@ function renderSignaturePair(
 function renderTocRows(
   entries: { label: string; title: string; indent: number; bold: boolean }[],
   formatting: FormattingSettings,
-  dotLeader: boolean,
-  emptyMessage: string
+  style: "table" | "list" | "dotted",
+  emptyMessage: string,
+  availableWidth: number
 ): Content {
   if (entries.length === 0) {
     return {
@@ -825,35 +828,69 @@ function renderTocRows(
     },
   ]);
 
-  return {
-    table: {
-      widths: ["*", 46],
-      dontBreakRows: true,
-      body,
-    },
-    layout: dotLeader
-      ? {
+  if (style === "dotted") {
+    return {
+      stack: body.map(([title, label], index) => ({
+        table: {
+          widths: [
+            Math.min(availableWidth - 82, Math.max(46, entries[index].title.length * formatting.bodyFontSize * 0.52 + entries[index].indent)),
+            "*",
+            46,
+          ],
+          dontBreakRows: true,
+          body: [[
+            { ...title as object, border: [false, false, false, false] },
+            { text: "", border: [false, false, false, true] },
+            { ...label as object, border: [false, false, false, false] },
+          ] as TableCell[]],
+        },
+        layout: {
           hLineWidth: () => 0.4,
           vLineWidth: () => 0,
-          hLineColor: () => "#CBD5E1",
-          hLineStyle: () => ({ dash: { length: 1.5, space: 3 } }),
-          paddingLeft: () => 2,
-          paddingRight: () => 2,
-          paddingTop: () => 2,
-          paddingBottom: () => 2,
-        }
-      : "noBorders",
+          hLineColor: () => "#64748B",
+          hLineStyle: () => ({ dash: { length: 1, space: 2 } }),
+        },
+      })),
+    };
+  }
+
+  return {
+    table: { widths: ["*", 46], dontBreakRows: true, body },
+    layout: style === "table" ? "academicTable" : "noBorders",
   };
 }
 
 export function renderTemplatePage(ctx: TemplateRenderContext): Content {
-  const { report, page, isFirstPageInDoc } = ctx;
-  const { academic, formatting } = report;
+  const { page, isFirstPageInDoc } = ctx;
+  const academic = ctx.report.academic;
+  const baseFormat = ctx.report.formatting;
+  const formatting = {
+    ...baseFormat,
+    fontFamily: page.style?.fontFamily ?? baseFormat.fontFamily,
+    bodyFontSize: page.style?.bodyFontSize ?? baseFormat.bodyFontSize,
+    textAlign: page.style?.textAlign ?? (page.type === "cover" ? "center" : baseFormat.textAlign),
+    paragraphSpacingPt: page.style?.paragraphSpacingPt ?? baseFormat.paragraphSpacingPt,
+  };
+  ctx = { ...ctx, report: { ...ctx.report, formatting } };
   const anchorId = `page-start-${page.id}`;
   const baseSize = formatting.bodyFontSize;
 
+  if (page.replaceLayout || ((page.type === "cover" || page.type === "title") && page.content)) {
+    const logo = buildLogoNode(academic);
+    return {
+      stack: [
+        page.type === "cover" || page.type === "title"
+          ? withNodeId({ text: " ", fontSize: 1 }, anchorId)
+          : renderPageHeading(page.title, formatting, anchorId, page.style),
+        ...(logo && page.type === "cover" ? [logo] : []),
+        ...buildCustomOrDefaultBody(page, ctx),
+      ],
+      font: formatting.fontFamily,
+      pageBreak: isFirstPageInDoc ? undefined : "before",
+    };
+  }
   if (page.type === "cover") {
-    return renderCoverPage(
+    const cover = renderCoverPage(
       page.coverVariant ?? "classic",
       academic,
       formatting,
@@ -861,14 +898,10 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
       anchorId,
       ctx.printableWidthPt
     );
+    return { stack: [cover], font: formatting.fontFamily };
   }
 
   const stack: Content[] = [];
-  const reportLabel = getReportTypeLabel(
-    academic.reportType,
-    academic.customReportTypeLabel
-  );
-
   switch (page.type) {
     case "title": {
       const inner = renderCoverClassic(academic, formatting, true);
@@ -896,12 +929,9 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
         alignment: "center",
         margin: [0, 0, 0, 14],
       });
-      stack.push(renderPageHeading(page.title || "Bonafide Certificate", formatting, anchorId));
+      stack.push(renderPageHeading(page.title || "Bonafide Certificate", formatting, anchorId, page.style));
 
-      const defaultCert = [
-        `This is to certify that the ${reportLabel} entitled "{{projectTitle}}" is a bonafide record of work carried out by {{students}} in partial fulfillment of the requirements for the award of the degree of {{degree}} in {{department}} at {{collegeName}}, affiliated to {{university}}, during the academic year {{academicYear}}.`,
-      ];
-      stack.push(...buildCustomOrDefaultBody(page, defaultCert, ctx));
+      stack.push(...buildCustomOrDefaultBody(page, ctx));
 
       stack.push(
         renderSignaturePair(
@@ -927,12 +957,8 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     }
 
     case "declaration": {
-      stack.push(renderPageHeading(page.title || "Declaration", formatting, anchorId));
-      const defaultDecl = [
-        `We hereby declare that the ${reportLabel} entitled "{{projectTitle}}" submitted to {{collegeName}} (affiliated to {{university}}) in partial fulfillment of the requirements for the award of the degree of {{degree}} in {{department}} is an authentic record of our own work carried out under the supervision of {{guideName}} during the academic year {{academicYear}}.`,
-        "The matter embodied in this report has not been submitted earlier for the award of any degree or diploma to any other university or institution.",
-      ];
-      stack.push(...buildCustomOrDefaultBody(page, defaultDecl, ctx));
+      stack.push(renderPageHeading(page.title || "Declaration", formatting, anchorId, page.style));
+      stack.push(...buildCustomOrDefaultBody(page, ctx));
 
       const rowTopPad = academic.students.length > 4 ? 6 : 10;
       const studentSigRows: TableCell[][] = academic.students.map((stu) => [
@@ -984,11 +1010,8 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     }
 
     case "submission": {
-      stack.push(renderPageHeading(page.title || "Submission Sheet", formatting, anchorId));
-      const defaultSub = [
-        `This ${reportLabel} entitled "{{projectTitle}}" is formally submitted to the Department of {{department}}, {{collegeName}}, in partial fulfillment of the academic requirements for {{degree}} during {{academicYear}}.`,
-      ];
-      stack.push(...buildCustomOrDefaultBody(page, defaultSub, ctx));
+      stack.push(renderPageHeading(page.title || "Submission Sheet", formatting, anchorId, page.style));
+      stack.push(...buildCustomOrDefaultBody(page, ctx));
       stack.push({
         table: {
           widths: [40, "*", 110, 110],
@@ -1024,11 +1047,8 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     }
 
     case "approval": {
-      stack.push(renderPageHeading(page.title || "Approval Sheet", formatting, anchorId));
-      const defaultApp = [
-        `The ${reportLabel} entitled "{{projectTitle}}" submitted by {{students}} is approved for the award of the degree of {{degree}} in {{department}} at {{collegeName}}.`,
-      ];
-      stack.push(...buildCustomOrDefaultBody(page, defaultApp, ctx));
+      stack.push(renderPageHeading(page.title || "Approval Sheet", formatting, anchorId, page.style));
+      stack.push(...buildCustomOrDefaultBody(page, ctx));
       stack.push(
         renderSignaturePair(
           "Internal Examiner",
@@ -1051,13 +1071,8 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     }
 
     case "acknowledgement": {
-      stack.push(renderPageHeading(page.title || "Acknowledgement", formatting, anchorId));
-      const defaultAck = [
-        "We express our sincere gratitude to our guide, {{guideName}}, for their continuous guidance, valuable suggestions, and encouragement throughout the completion of this work.",
-        "We are grateful to {{hodName}}, Head of the Department of {{department}}, and {{principalName}}, Principal of {{collegeName}}, for providing the necessary facilities and academic environment.",
-        "We also thank the faculty members, technical staff, our classmates, and our families for their constant support and cooperation.",
-      ];
-      stack.push(...buildCustomOrDefaultBody(page, defaultAck, ctx));
+      stack.push(renderPageHeading(page.title || "Acknowledgement", formatting, anchorId, page.style));
+      stack.push(...buildCustomOrDefaultBody(page, ctx));
       stack.push({
         text: academic.students.map((s) => `${s.name} (${s.rollNumber})`).join("\n"),
         bold: true,
@@ -1069,16 +1084,13 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     }
 
     case "abstract": {
-      stack.push(renderPageHeading(page.title || "Abstract", formatting, anchorId));
-      const defaultAbstract = [
-        `This ${reportLabel} presents "{{projectTitle}}" carried out in the Department of {{department}} at {{collegeName}}. Add your concise problem statement, methodology, implementation overview, and key results here.`,
-      ];
-      stack.push(...buildCustomOrDefaultBody(page, defaultAbstract, ctx));
+      stack.push(renderPageHeading(page.title || "Abstract", formatting, anchorId, page.style));
+      stack.push(...buildCustomOrDefaultBody(page, ctx));
       break;
     }
 
     case "toc": {
-      stack.push(renderPageHeading(page.title || "Table of Contents", formatting, anchorId));
+      stack.push(renderPageHeading(page.title || "Table of Contents", formatting, anchorId, page.style));
       const rows = ctx.tocEntries.map((e) => ({
         label: e.pageLabel,
         title: e.title,
@@ -1089,15 +1101,16 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
         renderTocRows(
           rows,
           formatting,
-          ctx.dotLeader,
-          "No table of contents entries available."
+          ctx.report.numbering.toc.style ?? (ctx.dotLeader ? "dotted" : "list"),
+          "No table of contents entries available.",
+          ctx.printableWidthPt
         )
       );
       break;
     }
 
     case "list_of_figures": {
-      stack.push(renderPageHeading(page.title || "List of Figures", formatting, anchorId));
+      stack.push(renderPageHeading(page.title || "List of Figures", formatting, anchorId, page.style));
       const rows = ctx.figureEntries.map((f) => ({
         label: f.pageLabel,
         title: `Figure ${f.numberLabel}   ${f.caption}`,
@@ -1108,15 +1121,16 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
         renderTocRows(
           rows,
           formatting,
-          ctx.dotLeader,
-          "No figures or screenshot placeholders have been added."
+          ctx.dotLeader ? "dotted" : "list",
+          "No figures or screenshot placeholders have been added.",
+          ctx.printableWidthPt
         )
       );
       break;
     }
 
     case "list_of_tables": {
-      stack.push(renderPageHeading(page.title || "List of Tables", formatting, anchorId));
+      stack.push(renderPageHeading(page.title || "List of Tables", formatting, anchorId, page.style));
       const rows = ctx.tableEntries.map((t) => ({
         label: t.pageLabel,
         title: `Table ${t.numberLabel}   ${t.caption}`,
@@ -1127,8 +1141,9 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
         renderTocRows(
           rows,
           formatting,
-          ctx.dotLeader,
-          "No captioned tables have been added."
+          ctx.dotLeader ? "dotted" : "list",
+          "No captioned tables have been added.",
+          ctx.printableWidthPt
         )
       );
       break;
@@ -1138,20 +1153,15 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     case "appendix":
     case "custom":
     default: {
-      stack.push(renderPageHeading(page.title, formatting, anchorId));
-      const fallback =
-        page.type === "references"
-          ? ["[1] Author Name, \"Title of Paper or Book,\" Publisher/Journal, Year."]
-          : page.type === "appendix"
-            ? ["Add supplementary tables, code listings, or questionnaires here."]
-            : ["Add custom page content here."];
-      stack.push(...buildCustomOrDefaultBody(page, fallback, ctx));
+      stack.push(renderPageHeading(page.title, formatting, anchorId, page.style));
+      stack.push(...buildCustomOrDefaultBody(page, ctx));
       break;
     }
   }
 
   return {
     stack,
+    font: formatting.fontFamily,
     pageBreak: isFirstPageInDoc ? undefined : "before",
   };
 }

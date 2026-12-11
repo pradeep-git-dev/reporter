@@ -4,6 +4,7 @@ import { toRoman } from "./units";
 export interface PageAnchor {
   kind: "page" | "chapter";
   id: string;
+  placement?: ReportPage["placement"];
   pageType?: ReportPage["type"];
   startPhysicalPage: number;
 }
@@ -14,6 +15,8 @@ export interface PhysicalPageMeta {
   label: string;
   ownerPageId?: string;
   ownerPageType?: ReportPage["type"];
+  chapterId?: string;
+  preliminary: boolean;
   isCover: boolean;
   isBlank: boolean;
 }
@@ -63,8 +66,11 @@ export function computePageNumberPlan(
       chapterAnchorMap.get(numbering.arabicStartTarget.chapterId) ?? null;
   }
 
+  arabicStartPage ??= firstChapterStart;
   const romanStartPage = numbering.romanStartPageId
-    ? (pageAnchorMap.get(numbering.romanStartPageId) ?? null)
+    ? (pageAnchorMap.get(numbering.romanStartPageId)
+      ?? sortedAnchors.find((anchor) => anchor.placement === "front" && anchor.pageType !== "cover")?.startPhysicalPage
+      ?? null)
     : null;
 
   const hiddenSet = new Set(numbering.hiddenPageIds);
@@ -87,22 +93,24 @@ export function computePageNumberPlan(
     let label = "";
     let visible = numbering.enabled && !isBlank;
 
-    if (ownerPageId && hiddenSet.has(ownerPageId)) {
+    if ((isCover && numbering.hideCover) || (ownerPageId && hiddenSet.has(ownerPageId))) {
       visible = false;
     }
 
     if (arabicStartPage !== null && p >= arabicStartPage) {
       const value = numbering.arabicStartNumber + (p - arabicStartPage);
-      label = String(value);
+      label = numbering.mainStyle === "roman" ? toRoman(value) : String(value);
     } else if (
       romanStartPage !== null &&
       p >= romanStartPage &&
       (arabicStartPage === null || p < arabicStartPage)
     ) {
       const value = numbering.romanStartNumber + (p - romanStartPage);
-      label = toRoman(value);
+      label = numbering.preliminaryStyle === "arabic" ? String(value) : toRoman(value);
     } else if (arabicStartPage === null && romanStartPage === null) {
       label = String(p);
+    } else if (isCover && numbering.hideCover === false) {
+      label = numbering.preliminaryStyle === "arabic" ? String(p) : toRoman(p);
     } else {
       // Preliminary page before Roman/Arabic start
       visible = false;
@@ -113,6 +121,8 @@ export function computePageNumberPlan(
       visible: visible && label !== "",
       label,
       ownerPageId,
+      chapterId: owner?.kind === "chapter" ? owner.id : undefined,
+      preliminary: owner?.placement === "front",
       ownerPageType: owner?.kind === "page" ? owner.pageType : undefined,
       isCover,
       isBlank,

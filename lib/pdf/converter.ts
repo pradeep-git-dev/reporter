@@ -1,3 +1,4 @@
+import { headingLabeler, headingLevel } from "./heading-labels";
 import type { Content, TableCell } from "pdfmake/interfaces";
 import type {
   FormattingSettings,
@@ -39,6 +40,8 @@ export interface ConversionResult {
 export interface ConversionContext {
   idPrefix: string;
   chapterNumber?: number;
+  headingChapter?: number;
+  headingOffset?: number;
   formatting: FormattingSettings;
   printableWidthPt: number;
   printableHeightPt: number;
@@ -209,9 +212,7 @@ export function convertTipTapToPdfMake(
   const tables: ExtractedTable[] = [];
   const blankPageIds: string[] = [];
 
-  let secCounter = 0;
-  let subCounter = 0;
-  let subSubCounter = 0;
+  const labelHeading = headingLabeler(formatting, ctx.headingChapter ?? chapterNumber, ctx.headingOffset);
   let headingSeq = 0;
   let figureSeq = ctx.figureCounterStart ?? 0;
   let tableSeq = ctx.tableCounterStart ?? 0;
@@ -522,33 +523,11 @@ export function convertTipTapToPdfMake(
       }
 
       case "heading": {
-        const rawLevel = Number(node.attrs?.level ?? 2);
-        const normalizedLevel: 2 | 3 | 4 =
-          rawLevel <= 2 ? 2 : rawLevel === 3 ? 3 : 4;
-        const plainTitle = sanitizePlainText(getPlainText(node)).trim();
-        if (!plainTitle) break;
-
+        const normalizedLevel = headingLevel(node.attrs?.level);
+        const title = sanitizePlainText(getPlainText(node)).trim();
+        if (!title) break;
         headingSeq++;
-        let numberLabel = "";
-
-        if (chapterNumber !== undefined && formatting.autoNumberSections) {
-          if (normalizedLevel === 2) {
-            secCounter++;
-            subCounter = 0;
-            subSubCounter = 0;
-            numberLabel = `${chapterNumber}.${secCounter}`;
-          } else if (normalizedLevel === 3) {
-            if (secCounter === 0) secCounter = 1;
-            subCounter++;
-            subSubCounter = 0;
-            numberLabel = `${chapterNumber}.${secCounter}.${subCounter}`;
-          } else {
-            if (secCounter === 0) secCounter = 1;
-            if (subCounter === 0) subCounter = 1;
-            subSubCounter++;
-            numberLabel = `${chapterNumber}.${secCounter}.${subCounter}.${subSubCounter}`;
-          }
-        }
+        const { label: numberLabel, title: plainTitle } = labelHeading(normalizedLevel, title);
 
         const headingId = `${idPrefix}-h-${headingSeq}`;
         headings.push({

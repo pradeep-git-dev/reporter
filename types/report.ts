@@ -55,6 +55,8 @@ export interface FacultyMember {
 
 export interface AcademicDetails {
   collegeName: string;
+  logoWidthPt?: number;
+  logoHeightPt?: number;
   collegeLogo?: string; // PNG/JPEG base64 data URI only
   university: string;
   department: string;
@@ -100,6 +102,8 @@ export interface ReportPage {
   enabled: boolean;
   placement: "front" | "back";
   coverVariant?: CoverVariant;
+  style?: TemplateStyle;
+  replaceLayout?: boolean;
   content?: TipTapDoc;
   /** Optional subtitle or lead note for structured pages */
   subtitle?: string;
@@ -123,7 +127,8 @@ export interface PageBorderSettings {
   widthPt: number;
   insetPt: number;
   color: string;
-  style: "single" | "double";
+  style: "single" | "double" | "dashed" | "dotted";
+  scope?: "all" | "cover" | "preliminary" | "main";
 }
 
 export interface FormattingSettings {
@@ -144,6 +149,10 @@ export interface FormattingSettings {
   chapterPageBreak: boolean;
   autoNumberChapters: boolean;
   autoNumberSections: boolean;
+  headingNumberStyle?: "none" | "chapter" | "multilevel" | "sequential";
+  headingLevels?: number[];
+  headers?: RunningMatter;
+  footers?: RunningMatter;
   tableFontSize: number;
 }
 
@@ -158,6 +167,7 @@ export interface TocSettings {
   includeFrontMatter: boolean;
   includeBackMatter: boolean;
   dotLeader: boolean;
+  style?: "table" | "list" | "dotted";
 }
 
 export interface PageNumberingSettings {
@@ -166,6 +176,10 @@ export interface PageNumberingSettings {
   alignment: "left" | "center" | "right";
   hiddenPageIds: string[];
   romanStartPageId: string | null;
+  preliminaryStyle?: "roman" | "arabic";
+  mainStyle?: "roman" | "arabic";
+  hideCover?: boolean;
+  fontSize?: number;
   romanStartNumber: number;
   arabicStartTarget: ArabicStartTarget;
   arabicStartNumber: number;
@@ -189,4 +203,32 @@ export interface FormattingPreset {
   description: string;
   formatting: Omit<FormattingSettings, "presetId">;
   recommendedHiddenPageTypes?: ReportPageType[];
+}
+
+export interface TemplateStyle {
+  fontFamily?: FontFamilyKey;
+  bodyFontSize?: number;
+  textAlign?: TextAlignment;
+  paragraphSpacingPt?: number;
+  headingAlign?: TextAlignment;
+  headingSize?: number;
+  uppercaseHeading?: boolean;
+  hideHeader?: boolean;
+  hideFooter?: boolean;
+  hideBorder?: boolean;
+}
+
+export interface RunningLine {
+  enabled: boolean;
+  text: string;
+  alignment: PageNumberingSettings["alignment"];
+  separator: boolean;
+  fontSize: number;
+  spacingPt: number;
+  hideOnCover: boolean;
+}
+
+export interface RunningMatter {
+  preliminary: RunningLine;
+  main: RunningLine;
 }

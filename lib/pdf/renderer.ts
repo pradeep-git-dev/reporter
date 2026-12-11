@@ -1,12 +1,14 @@
 import { PDFDocument } from "pdf-lib";
-import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
+import type { CanvasElement, Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { calculateReportPricing, MAX_REPORT_PAGES, type PricingQuote } from "@/lib/pricing";
 import { sanitizeTipTapDoc } from "@/lib/validation/sanitize";
 import type { ChapterItem, FormattingSettings, ReportConfig, ReportPage } from "@/types/report";
 import { convertTipTapToPdfMake } from "./converter";
+import { numberedHeadingCount } from "./heading-labels";
 import { ensurePdfMakeConfigured } from "./fonts";
-import { computePageNumberPlan, type PageAnchor, type PageNumberPlan } from "./numbering";
+import { computePageNumberPlan, type PageAnchor, type PageNumberPlan, type PhysicalPageMeta } from "./numbering";
 import {
+  interpolateTemplateText,
   renderTemplatePage,
   type ListRenderEntry,
   type TocRenderEntry,
@@ -44,11 +46,15 @@ export interface GeneratedPdfResult {
 }
 
 interface CollectedItemMeta {
-  anchors: { kind: "page" | "chapter"; id: string; nodeId: string; pageType?: ReportPage["type"] }[];
+  anchors: { kind: "page" | "chapter"; id: string; nodeId: string; placement?: ReportPage["placement"]; pageType?: ReportPage["type"] }[];
   tocRaw: { id: string; title: string; level: 1 | 2 | 3 | 4; source: "front" | "chapter" | "back" }[];
   figureRaw: { id: string; numberLabel: string; caption: string }[];
   tableRaw: { id: string; numberLabel: string; caption: string }[];
   blankPageIds: string[];
+}
+
+function hasChapterPrefix(title: string): boolean {
+  return /^(?:chapter\s+\d+\b|\d+[.)]\s+)/i.test(title.trim());
 }
 
 function buildChapterHeadingContent(
@@ -58,7 +64,7 @@ function buildChapterHeadingContent(
   chapterAnchorId: string,
   needsPageBreak: boolean
 ): Content {
-  const autoNum = formatting.autoNumberChapters;
+  const autoNum = formatting.autoNumberChapters && !hasChapterPrefix(chapter.title);
   const pageBreak = needsPageBreak ? ("before" as const) : undefined;
 
   switch (formatting.chapterHeadingStyle) {
@@ -210,6 +216,7 @@ function buildDocDefinition(
 
   let figureCounter = 0;
   let tableCounter = 0;
+  let headingOffset = 0;
   let hasContentBefore = false;
 
   const appendPage = (page: ReportPage, placement: "front" | "back") => {
@@ -233,6 +240,7 @@ function buildDocDefinition(
       id: page.id,
       nodeId: anchorNodeId,
       pageType: page.type,
+      placement,
     });
 
     const excludedFromToc =
@@ -288,7 +296,7 @@ function buildDocDefinition(
       nodeId: chapterAnchorId,
     });
 
-    const tocTitle = formatting.autoNumberChapters
+    const tocTitle = formatting.autoNumberChapters && !hasChapterPrefix(chapter.title)
       ? `${chapterNum}. ${chapter.title}`
       : chapter.title;
     meta.tocRaw.push({
@@ -301,6 +309,8 @@ function buildDocDefinition(
     const converted = convertTipTapToPdfMake(chapter.content, {
       idPrefix: `ch-${chapter.id}`,
       chapterNumber: formatting.autoNumberChapters ? chapterNum : undefined,
+      headingChapter: chapterNum,
+      headingOffset,
       formatting,
       printableWidthPt,
       printableHeightPt,
@@ -308,6 +318,7 @@ function buildDocDefinition(
       tableCounterStart: formatting.autoNumberChapters ? 0 : tableCounter,
     });
 
+    headingOffset += numberedHeadingCount(chapter.content, formatting);
     figureCounter += converted.figures.length;
     tableCounter += converted.tables.length;
     meta.blankPageIds.push(...converted.blankPageIds);
@@ -338,58 +349,86 @@ function buildDocDefinition(
     appendPage(page, "back");
   }
 
+  const templateStyles = new Map(enabledPages.map((page) => [page.id, page.style]));
+
+  function borderInset(page: PhysicalPageMeta) {
+    const border = formatting.pageBorder;
+    if (!border.enabled || page.isBlank || (page.ownerPageId && templateStyles.get(page.ownerPageId)?.hideBorder)) return undefined;
+    if (border.scope === "cover" && !page.isCover) return undefined;
+    if (border.scope === "preliminary" && (!page.preliminary || page.isCover)) return undefined;
+    if (border.scope === "main" && !page.chapterId) return undefined;
+    if (!border.scope && page.isCover) return undefined;
+    const part = page.preliminary ? "preliminary" : "main";
+    const hasRunningText = page.visible || [formatting.headers, formatting.footers].some((matter) => {
+      const line = matter?.[part];
+      return line?.enabled && !(page.isCover && line.hideOnCover);
+    });
+    const clearance = hasRunningText ? 22 : 8;
+    return Math.max(4, Math.min(border.insetPt, Math.min(leftPt, rightPt, topPt, bottomPt) - clearance));
+  }
+
   const renderPageNumberHeaderOrFooter = (
     slot: "header" | "footer",
     currentPage: number
   ): Content | undefined => {
-    if (!pageNumberPlan || !numbering.enabled || numbering.position !== slot) {
-      return undefined;
-    }
-    const pageMeta = pageNumberPlan.byPhysicalPage.get(currentPage);
-    if (!pageMeta || !pageMeta.visible || !pageMeta.label) {
-      return undefined;
-    }
+    const pageMeta = pageNumberPlan?.byPhysicalPage.get(currentPage);
+    if (!pageMeta || pageMeta.isBlank) return undefined;
 
-    const topOffset =
-      slot === "header"
-        ? Math.max(12, Math.round(topPt * 0.42))
-        : Math.max(10, Math.round(bottomPt * 0.34));
+    const settings = slot === "header" ? formatting.headers : formatting.footers;
+    const config = settings?.[pageMeta.preliminary ? "preliminary" : "main"];
+    const number = pageMeta.visible && numbering.position === slot ? pageMeta.label : "";
+    const template = pageMeta.ownerPageId ? templateStyles.get(pageMeta.ownerPageId) : undefined;
+    const hiddenOnTemplate = slot === "header" ? template?.hideHeader : template?.hideFooter;
+    const custom = config?.enabled && !hiddenOnTemplate && !(pageMeta.isCover && config.hideOnCover) ? config : undefined;
+    if (!number && !custom) return undefined;
 
-    return {
-      text: pageMeta.label,
-      alignment: numbering.alignment,
-      font: formatting.fontFamily,
-      fontSize: Math.max(9, formatting.bodyFontSize - 1),
-      color: "#1E293B",
-      margin: [leftPt, topOffset, rightPt, 0],
-    };
+    const chapter = report.chapters.find((item) => item.id === pageMeta.chapterId);
+    const label = interpolateTemplateText(custom?.text ?? "", report.academic, {
+      chapterName: chapter?.title ?? "",
+      pageNumber: pageMeta.visible ? pageMeta.label : "",
+    }).replace(/\s+/g, " ").trim();
+    const availableHeight = slot === "header" ? topPt : bottomPt;
+    const inset = borderInset(pageMeta);
+    const borderClearance = inset === undefined ? 0 : inset + formatting.pageBorder.widthPt
+      + (formatting.pageBorder.style === "double" ? 3.5 : 0) + 1;
+    const maxRunningSize = Math.max(7, Math.floor((availableHeight - borderClearance - 4) / 1.2));
+    const numberSize = Math.min(numbering.fontSize ?? Math.max(9, formatting.bodyFontSize - 1), maxRunningSize);
+    const fontSize = Math.min(custom?.fontSize ?? numberSize, maxRunningSize);
+    const offset = Math.min(
+      Math.max(borderClearance, custom?.spacingPt ?? 8),
+      availableHeight - Math.max(fontSize, numberSize) * 1.2 - 3,
+    );
+    const maxChars = Math.floor(printableWidthPt / fontSize * (number && label ? 0.95 : 1.75));
+    const shortLabel = label.length > maxChars ? `${label.slice(0, maxChars - 1)}…` : label;
+    const ownNumber = number && !custom?.text.includes("{{pageNumber}}");
+    const customText = { text: shortLabel, alignment: custom?.alignment ?? "left", fontSize, lineHeight: 1 };
+    const numberText = { text: number, alignment: numbering.alignment, fontSize: numberSize, lineHeight: 1 };
+    const stack: Content[] = [];
+    if (custom?.separator && slot === "footer") {
+      stack.push({ canvas: [{ type: "line", x1: 0, x2: printableWidthPt, y1: 0, y2: 0, lineWidth: 0.5 }], margin: [0, 0, 0, 2] });
+    }
+    if (shortLabel && ownNumber) {
+      stack.push({ columns: custom?.alignment === "right" && numbering.alignment !== "right"
+        ? [numberText, customText] : [customText, numberText], columnGap: 6 });
+    } else if (shortLabel) stack.push(customText);
+    else if (ownNumber) stack.push(numberText);
+    if (custom?.separator && slot === "header") {
+      stack.push({ canvas: [{ type: "line", x1: 0, x2: printableWidthPt, y1: 0, y2: 0, lineWidth: 0.5 }], margin: [0, 2, 0, 0] });
+    }
+    return { stack, margin: [leftPt, offset, rightPt, 0] };
   };
 
   const backgroundFn = (
     currentPage: number,
     pageSize: { width: number; height: number }
   ): Content | undefined => {
-    if (!formatting.pageBorder.enabled) return undefined;
     const pageMeta = pageNumberPlan?.byPhysicalPage.get(currentPage);
-    if (pageMeta?.isCover || pageMeta?.isBlank) return undefined;
-
-    const inset = Math.min(
-      Math.min(leftPt, rightPt, topPt, bottomPt) - 6,
-      formatting.pageBorder.insetPt
-    );
-    const safeInset = Math.max(8, inset);
+    const safeInset = pageMeta && borderInset(pageMeta);
+    if (safeInset === undefined) return undefined;
     const width = pageSize.width - safeInset * 2;
     const height = pageSize.height - safeInset * 2;
 
-    const items: {
-      type: "rect";
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      lineWidth: number;
-      lineColor: string;
-    }[] = [
+    const items: CanvasElement[] = [
       {
         type: "rect",
         x: safeInset,
@@ -398,6 +437,8 @@ function buildDocDefinition(
         h: height,
         lineWidth: formatting.pageBorder.widthPt,
         lineColor: formatting.pageBorder.color,
+        dash: formatting.pageBorder.style === "dashed" ? { length: 5, space: 3 }
+          : formatting.pageBorder.style === "dotted" ? { length: 1, space: 3 } : undefined,
       },
     ];
 
@@ -499,6 +540,7 @@ function resolveEntriesFromPositions(
       kind: a.kind,
       id: a.id,
       pageType: a.pageType,
+      placement: a.placement,
       startPhysicalPage: positions.get(a.nodeId) ?? 1,
     }))
     .filter((a) => a.startPhysicalPage >= 1);
@@ -516,15 +558,17 @@ function resolveEntriesFromPositions(
     report.numbering
   );
 
-  const tocEntries: TocRenderEntry[] = meta.tocRaw.map((item) => {
-    const physical = positions.get(item.id) ?? 1;
-    const label = plan.displayForPhysicalPage(physical);
-    return {
+  const tocEntries: TocRenderEntry[] = meta.tocRaw.flatMap((item) => {
+    const physical = positions.get(item.id);
+    if (physical === undefined) return [];
+    const page = plan.byPhysicalPage.get(physical);
+    const label = page?.visible ? page.label : "";
+    return [{
       id: item.id,
       title: item.title,
       level: item.level,
-      pageLabel: label || "—",
-    };
+      pageLabel: label,
+    }];
   });
 
   const figureEntries: ListRenderEntry[] = meta.figureRaw.map((f) => {
@@ -614,8 +658,9 @@ export async function generateReportPdf(
 
   let finalBuffer = pass1Buffer;
 
-  // Pass 2 & optional Pass 3 convergence if TOC growth shifts downstream pages
-  for (let pass = 2; pass <= 3; pass++) {
+  // Re-render until the generated indexes and running matter match the output.
+  let converged = false;
+  for (let pass = 2; pass <= 8; pass++) {
     const nextBuild = buildDocDefinition(
       report,
       resolved.tocEntries,
@@ -634,7 +679,8 @@ export async function generateReportPdf(
     const nextPositions = new Map<string, number>();
     collectNodePositions(nextBuild.docDef.content, nextPositions);
 
-    if (positionsMatch(prevPositions, nextPositions)) {
+    if (totalPages === resolved.plan.totalPages && positionsMatch(prevPositions, nextPositions)) {
+      converged = true;
       break;
     }
 
@@ -646,6 +692,8 @@ export async function generateReportPdf(
       report
     );
   }
+
+  if (!converged) throw new Error("Report pagination did not stabilize");
 
   if (options?.enforcePageLimit && totalPages > MAX_REPORT_PAGES) {
     throw new PageLimitError(totalPages, MAX_REPORT_PAGES);
