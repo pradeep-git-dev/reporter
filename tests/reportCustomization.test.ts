@@ -1,4 +1,4 @@
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
 import { headingLabeler } from "@/lib/pdf/heading-labels";
 import { generateReportPdf } from "@/lib/pdf/renderer";
@@ -14,6 +14,38 @@ describe("report customization", () => {
     expect(labels(2, "2.1 Design")).toEqual({ label: "2.1", title: "Design" });
     expect(labels(3, "Data collection")).toEqual({ label: "2.1.1", title: "Data collection" });
     expect(labels(4, "Notes")).toEqual({ label: "", title: "Notes" });
+  });
+
+  it.each([
+    ["classic", undefined], ["bordered", 1.5], ["modern", 4], ["university", undefined],
+  ] as const)("keeps the selected %s cover style with edited text", async (coverVariant, lineWidth) => {
+    const report = createDefaultReportConfig();
+    report.chapters = [];
+    report.pages = [{
+      ...report.pages[0],
+      coverVariant,
+      content: { type: "doc", content: [{
+        type: "paragraph", content: [{ type: "text", text: "Field notes from {{studentName}}" }],
+      }] },
+    }];
+    const result = await generateReportPdf(report);
+    const loading = getDocument({ data: new Uint8Array(result.buffer) });
+    try {
+      const pdf = await loading.promise;
+      expect(pdf.numPages).toBe(1);
+      const page = await pdf.getPage(1);
+      const text = (await page.getTextContent()).items.flatMap((item) => "str" in item ? [item.str] : []).join(" ");
+      expect(text).toContain("Field notes from Sample Student 1");
+      if (coverVariant === "university") expect(text).toContain(report.academic.university.toUpperCase());
+      if (lineWidth) {
+        const { fnArray, argsArray } = await page.getOperatorList();
+        expect(fnArray.some((operator, index) =>
+          operator === OPS.setLineWidth && argsArray[index][0] === lineWidth
+        )).toBe(true);
+      }
+    } finally {
+      await loading.destroy();
+    }
   });
 
   it.each(["table", "list", "dotted"] as const)("renders the %s TOC, custom text, and page labels", async (style) => {

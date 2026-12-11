@@ -279,6 +279,19 @@ function renderCoverClassic(
   };
 }
 
+const coverBorder = {
+  hLineWidth: () => 1.5,
+  vLineWidth: () => 1.5,
+  hLineColor: () => "#0F172A",
+  vLineColor: () => "#0F172A",
+};
+
+const modernCoverAccent = {
+  hLineWidth: () => 0,
+  vLineWidth: (index: number) => index === 0 ? 4 : 0,
+  vLineColor: () => "#1E293B",
+};
+
 function renderCoverBordered(
   academic: AcademicDetails,
   formatting: FormattingSettings,
@@ -390,12 +403,7 @@ function renderCoverBordered(
       widths: ["*"],
       body: [[{ stack: innerStack, margin: [12, 16, 12, 16] }]],
     },
-    layout: {
-      hLineWidth: () => 1.5,
-      vLineWidth: () => 1.5,
-      hLineColor: () => "#0F172A",
-      vLineColor: () => "#0F172A",
-    },
+    layout: coverBorder,
   };
 }
 
@@ -460,11 +468,7 @@ function renderCoverModern(
         ],
       ],
     },
-    layout: {
-      hLineWidth: () => 0,
-      vLineWidth: (i: number) => (i === 0 ? 4 : 0),
-      vLineColor: () => "#1E293B",
-    },
+    layout: modernCoverAccent,
     margin: [0, 0, 0, 18],
   });
 
@@ -868,12 +872,50 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     ...baseFormat,
     fontFamily: page.style?.fontFamily ?? baseFormat.fontFamily,
     bodyFontSize: page.style?.bodyFontSize ?? baseFormat.bodyFontSize,
-    textAlign: page.style?.textAlign ?? (page.type === "cover" ? "center" : baseFormat.textAlign),
+    textAlign: page.style?.textAlign ?? (page.type === "cover" ? (page.coverVariant === "modern" ? "left" : "center") : baseFormat.textAlign),
     paragraphSpacingPt: page.style?.paragraphSpacingPt ?? baseFormat.paragraphSpacingPt,
   };
   ctx = { ...ctx, report: { ...ctx.report, formatting } };
   const anchorId = `page-start-${page.id}`;
   const baseSize = formatting.bodyFontSize;
+
+  if (page.type === "cover" && page.content) {
+    const variant = page.coverVariant ?? "classic";
+    const logo = buildLogoNode(academic);
+    const pageBreak = isFirstPageInDoc ? undefined : "before";
+    const body = buildCustomOrDefaultBody(page, {
+      ...ctx,
+      printableWidthPt: ctx.printableWidthPt - (variant === "bordered" || variant === "modern" ? 38 : 0),
+    });
+    const anchor = withNodeId({ text: " ", fontSize: 1 }, anchorId);
+    const leading: Content[] = [anchor, ...(logo ? [logo] : [])];
+
+    if (variant === "bordered") {
+      return {
+        table: { widths: ["*"], body: [[{ stack: [...leading, ...body], margin: [12, 16, 12, 16] }]] },
+        layout: coverBorder,
+        font: formatting.fontFamily,
+        pageBreak,
+      };
+    }
+    if (variant === "modern") {
+      return {
+        stack: [...leading, {
+          table: { widths: ["*"], body: [[{ stack: body, margin: [12, 8, 4, 8] }]] },
+          layout: modernCoverAccent,
+        }],
+        font: formatting.fontFamily,
+        pageBreak,
+      };
+    }
+    if (variant === "university") {
+      leading.splice(1, 0, {
+        text: academic.university.toUpperCase(), bold: true, alignment: "center",
+        fontSize: formatting.bodyFontSize + 2, margin: [8, 4, 8, 12],
+      });
+    }
+    return { stack: [...leading, ...body], font: formatting.fontFamily, pageBreak };
+  }
 
   if (page.replaceLayout || ((page.type === "cover" || page.type === "title") && page.content)) {
     const logo = buildLogoNode(academic);
