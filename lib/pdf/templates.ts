@@ -1,3 +1,4 @@
+import { renderStructuredCover } from "./structured-cover";
 import { coverBodyWidth, renderCover } from "./cover";
 import { templateParagraphs } from "./template-content";
 import type { Content, TableCell } from "pdfmake/interfaces";
@@ -276,6 +277,22 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
   ctx = { ...ctx, report: { ...ctx.report, formatting } };
   const anchorId = `page-start-${page.id}`;
   const baseSize = formatting.bodyFontSize;
+
+  if (page.type === "cover" && page.coverTemplate) {
+    return renderStructuredCover(ctx, anchorId, (doc, style, width) => convertTipTapToPdfMake(
+      interpolateTipTapDoc(doc, academic), {
+        idPrefix: page.id,
+        formatting: {
+          ...formatting,
+          fontFamily: style.font ?? formatting.fontFamily,
+          bodyFontSize: style.size ?? formatting.bodyFontSize,
+          lineHeight: style.lineHeight ?? formatting.lineHeight,
+          textAlign: style.align ?? formatting.textAlign,
+        },
+        printableWidthPt: width, printableHeightPt: ctx.printableHeightPt,
+      }
+    ).content);
+  }
 
   if (page.type === "cover" || (page.type === "title" && !page.content)) {
     const variant = page.type === "cover" ? page.coverVariant ?? "classic" : "classic";

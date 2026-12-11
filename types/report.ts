@@ -72,6 +72,10 @@ export interface AcademicDetails {
   organization?: string;
   internshipDuration?: string;
   industryMentor?: string;
+  industryMentorDesignation?: string;
+  organizationAddress?: string;
+  accreditation?: string;
+  collegeAddress?: string;
   teamName?: string;
   students: StudentMember[];
   guide?: FacultyMember;
@@ -107,6 +111,8 @@ export interface ReportPage {
   enabled: boolean;
   placement: "front" | "back";
   coverVariant?: CoverVariant;
+  coverTemplate?: CoverTemplateId;
+  coverSections?: CoverSection[];
   coverLogoPosition?: "below" | "above" | "top-left" | "top-right" | "hidden";
   coverLogoSize?: "small" | "medium" | "large";
   style?: TemplateStyle;
@@ -241,4 +247,41 @@ export interface RunningLine {
 export interface RunningMatter {
   preliminary: RunningLine;
   main: RunningLine;
+}
+
+export type CoverTemplateId = "classic-academic" | "university-bordered" | "industry-internship" |
+  "university-internship" | "technical-seminar" | "minimal-academic";
+
+export interface CoverTextStyle {
+  font?: FontFamilyKey;
+  size?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: Exclude<TextAlignment, "justify">;
+  lineHeight?: number;
+}
+
+export interface CoverElement {
+  id: string;
+  label: string;
+  field?: string;
+  text?: string;
+  rich?: TipTapDoc;
+  style?: CoverTextStyle;
+}
+
+export interface CoverSection {
+  id: string;
+  label: string;
+  enabled: boolean;
+  elements: CoverElement[];
+  style?: CoverTextStyle;
+  spacing?: number;
+  logo?: {
+    source: "college" | "organization";
+    image?: string;
+    size?: "small" | "medium" | "large";
+    align?: "left" | "center" | "right";
+  };
 }

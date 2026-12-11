@@ -3,8 +3,8 @@ import type { AcademicDetails, CoverVariant, FormattingSettings, ReportPage } fr
 import { getReportTypeLabel, withNodeId } from "./units";
 
 export class CoverLayoutError extends Error {
-  constructor() {
-    super("The cover text does not fit on one page. Shorten the cover text, reduce the logo size, or use smaller margins.");
+  constructor(message = "The cover does not fit on one A4 page. Shorten the text or reduce font sizes, logo size, or section spacing.") {
+    super(message);
     this.name = "CoverLayoutError";
   }
 }
@@ -16,11 +16,11 @@ const border = {
   vLineColor: () => "#102b26",
 };
 
-function wrapLongWord(text: string): "normal" | "break-all" {
+export function wrapLongWord(text: string): "normal" | "break-all" {
   return /\S{36}/u.test(text) ? "break-all" : "normal";
 }
 
-const inset = {
+export const coverAccent = {
   hLineWidth: () => 0,
   vLineWidth: (index: number) => index === 0 ? 4 : 0,
   vLineColor: () => "#254f43",
@@ -36,9 +36,10 @@ export function coverEndId(anchor: string) {
   return `${anchor}-cover-end`;
 }
 
-interface CoverGroup {
+export interface CoverGroup {
   content: Content;
   weight: number;
+  spacing?: number;
 }
 
 function coverText(node: unknown): string {
@@ -115,7 +116,7 @@ export function renderCover({
     ] };
     add(variant === "modern" ? {
       table: { widths: ["*"], body: [[{ stack: [title], margin: [12, 4, 4, 4] }]] },
-      layout: inset,
+      layout: coverAccent,
     } : title, 1.65);
 
     const placement = academic.reportType === "internship"
@@ -150,26 +151,43 @@ export function renderCover({
     if (year) add({ text: year, bold: true, color: "#345a4f" }, 2.15);
   }
 
+  return renderCoverFlow(groups, {
+    common: { alignment, font: formatting.fontFamily, fontSize: bodySize, lineHeight: 1.16 },
+    pageBreak: first ? undefined : "before", anchor, height, freeSpace, custom: Boolean(custom),
+    frameStyle: variant === "bordered" ? "border" : variant === "modern" && custom ? "accent" : undefined,
+  });
+}
+
+export function renderCoverFlow(groups: CoverGroup[], {
+  common, pageBreak, anchor, height, freeSpace, custom = false, frameStyle,
+}: {
+  common: TDocumentDefinitions["defaultStyle"];
+  pageBreak?: "before";
+  anchor: string;
+  height: number;
+  freeSpace: number;
+  custom?: boolean;
+  frameStyle?: "border" | "accent";
+}): Content {
   // A measurement pass uses the same natural flow with zero extra space.
   // Divide the remaining height between actual groups and balanced outer margins.
-  const weights = groups.map(({ weight }, index) => index ? weight : 0);
+  const weights = groups.map(({ weight, spacing }, index) => index && spacing === undefined ? weight : 0);
   const marginWeight = custom ? 1.1 : 0.85;
   const share = freeSpace / (weights.reduce((sum, weight) => sum + weight, 0) + 2 * marginWeight);
   const gaps = weights.map((weight) => Math.min(weight * share, custom ? height * 0.18 : height * 0.27));
   const outer = (freeSpace - gaps.reduce((sum, gap) => sum + gap, 0)) / 2;
   const stack: Content[] = groups.map(({ content }, index) => ({
     stack: [content],
-    margin: [0, index ? 4 + gaps[index] : 0, 0, 0],
+    margin: [0, groups[index].spacing ?? (index ? 4 + gaps[index] : 0), 0, 0],
   }));
-  const common = { alignment, font: formatting.fontFamily, fontSize: bodySize, lineHeight: 1.16 } satisfies TDocumentDefinitions["defaultStyle"];
-  const frame: Content = variant === "bordered" || (variant === "modern" && custom) ? {
+  const frame: Content = frameStyle ? {
     table: { widths: ["*"], body: [[{ stack, margin: [12, 10, 12, 10] }]] },
-    layout: variant === "bordered" ? border : inset,
+    layout: frameStyle === "border" ? border : coverAccent,
   } : { stack };
 
   return {
     ...common,
-    pageBreak: first ? undefined : "before",
+    pageBreak,
     stack: [
       withNodeId({ text: " ", fontSize: 1 }, anchor),
       { stack: [frame], margin: [0, outer, 0, 0] },

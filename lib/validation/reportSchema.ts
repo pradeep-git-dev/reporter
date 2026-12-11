@@ -47,6 +47,10 @@ export const academicDetailsSchema = z.object({
   organization: safeText(200).optional(),
   internshipDuration: safeText(100).optional(),
   industryMentor: safeText(120).optional(),
+  industryMentorDesignation: safeText(120).optional(),
+  organizationAddress: safeText(500).optional(),
+  accreditation: safeText(280).optional(),
+  collegeAddress: safeText(500).optional(),
   teamName: safeText(100).optional(),
   students: z
     .array(studentMemberSchema)
@@ -91,6 +95,32 @@ export const tipTapDocSchema = z.object({
   content: z.array(tipTapNodeSchema).max(2000),
 });
 
+const coverAlignment = z.enum(["left", "center", "right"]);
+const coverLogoSize = z.enum(["small", "medium", "large"]);
+const coverTextStyle = z.object({
+  font: z.enum(["LiberationSerif", "LiberationSans", "LiberationMono", "Roboto"]).optional(),
+  size: z.number().min(8).max(48).optional(),
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
+  underline: z.boolean().optional(),
+  align: coverAlignment.optional(),
+  lineHeight: z.number().min(1).max(2.5).optional(),
+});
+const coverSection = z.object({
+  id: safeText(140).min(1), label: safeText(120).min(1), enabled: z.boolean(),
+  elements: z.array(z.object({
+    id: safeText(140).min(1), label: safeText(120).min(1), field: safeText(140).optional(),
+    text: z.string().max(8000).optional(), rich: tipTapDocSchema.optional(), style: coverTextStyle.optional(),
+  })).max(40),
+  style: coverTextStyle.optional(),
+  spacing: z.number().min(0).max(120).optional(),
+  logo: z.object({
+    source: z.enum(["college", "organization"]),
+    image: z.string().refine((data) => !data || validateLogoDataUri(data).valid, "Invalid cover logo.").optional(),
+    size: coverLogoSize.optional(), align: coverAlignment.optional(),
+  }).optional(),
+});
+
 export const reportPageSchema = z.object({
   id: safeText(64).min(1),
   type: z.enum([
@@ -112,6 +142,8 @@ export const reportPageSchema = z.object({
   title: safeText(160).min(1),
   enabled: z.boolean(),
   placement: z.enum(["front", "back"]),
+  coverTemplate: z.enum(["classic-academic", "university-bordered", "industry-internship", "university-internship", "technical-seminar", "minimal-academic"]).optional(),
+  coverSections: z.array(coverSection).max(30).optional(),
   coverVariant: z.enum(["classic", "bordered", "modern", "university"]).optional(),
   coverLogoPosition: z.enum(["below", "above", "top-left", "top-right", "hidden"]).optional(),
   coverLogoSize: z.enum(["small", "medium", "large"]).optional(),

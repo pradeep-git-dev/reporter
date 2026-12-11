@@ -631,9 +631,14 @@ function resolveEntriesFromPositions(
 function sanitizeReportDocs(report: ReportConfig): ReportConfig {
   return {
     ...report,
-    pages: report.pages.map((p) =>
-      p.content ? { ...p, content: sanitizeTipTapDoc(p.content) } : p
-    ),
+    pages: report.pages.map((p) => ({
+        ...p,
+        content: p.content && sanitizeTipTapDoc(p.content),
+        coverSections: p.coverSections?.map((section) => ({
+          ...section,
+          elements: section.elements.map((item) => ({ ...item, rich: item.rich && sanitizeTipTapDoc(item.rich) })),
+        })),
+    })),
     chapters: report.chapters.map((ch) => ({
       ...ch,
       content: sanitizeTipTapDoc(ch.content),
