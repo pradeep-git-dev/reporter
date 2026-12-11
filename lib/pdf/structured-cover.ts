@@ -57,7 +57,8 @@ export function renderStructuredCover(
     }
     if ((section.id === "university" || section.id === "title") && template.frame === "rule") {
       content = { stack: [...lines, {
-        canvas: [{ type: "line", x1: innerWidth * 0.38, x2: innerWidth * 0.62, y1: 0, y2: 0, lineColor: "#426656", lineWidth: 0.7 }],
+        canvas: [{ type: "line", x1: 0, x2: innerWidth * 0.24, y1: 0, y2: 0, lineColor: "#426656", lineWidth: 0.7 }],
+        alignment: "center",
         margin: [0, 6, 0, 0],
       }] };
     }
