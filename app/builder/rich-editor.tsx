@@ -1,6 +1,7 @@
 "use client";
 
-import { Extension, Node, type JSONContent } from "@tiptap/core";
+import { Extension, Mark, Node, type JSONContent } from "@tiptap/core";
+import { documentFont, documentFontCss, documentFontSize } from "@/lib/text-format";
 import { TableKit } from "@tiptap/extension-table";
 import { TableTools } from "./table-tools";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -9,6 +10,24 @@ import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { headingLabeler, headingLevel } from "@/lib/pdf/heading-labels";
 import type { FormattingSettings, TipTapDoc, TipTapNode } from "@/types/report";
+
+const DocumentTextStyle = Mark.create({
+  name: "textStyle",
+  addAttributes: () => ({
+    fontSize: { default: null, parseHTML: (element) => documentFontSize(element.style.fontSize) ?? null },
+    fontFamily: { default: null, parseHTML: (element) => documentFont(element.style.fontFamily) ?? null },
+  }),
+  parseHTML: () => [{
+    tag: "span[style]",
+    getAttrs: (element) => element.style.fontSize || element.style.fontFamily ? {} : false,
+  }],
+  renderHTML: ({ mark }) => {
+    const size = documentFontSize(mark.attrs.fontSize);
+    const font = documentFont(mark.attrs.fontFamily);
+    const style = [size && `font-size: ${size}pt`, font && `font-family: ${documentFontCss(font)}`].filter(Boolean).join("; ");
+    return ["span", style ? { style } : {}, 0];
+  },
+});
 
 const PageBreak = Node.create({
   name: "pageBreak",
@@ -120,7 +139,7 @@ export function RichEditor({ content, heading, academicFields, onChange }: {
 }) {
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TableKit, PageBreak, TextAlignment, ...(academicFields ? [AcademicField] : []), ...(heading ? [HeadingNumbers(heading)] : [])],
+    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TableKit, PageBreak, TextAlignment, DocumentTextStyle, ...(academicFields ? [AcademicField] : []), ...(heading ? [HeadingNumbers(heading)] : [])],
     content: academicFields && content ? showAcademicFields(content) : content,
     editorProps: { attributes: { "aria-label": "Report content", role: "textbox", "aria-multiline": "true" } },
     onUpdate: ({ editor }) => {
@@ -167,6 +186,11 @@ export function RichEditor({ content, heading, academicFields, onChange }: {
     ["More", [
       ["Page break", () => editor.chain().focus().insertContent([{ type: "pageBreak" }, { type: "paragraph" }]).run()],
     ]],
+    ...(academicFields ? [["Text size", [
+      ["Default size", () => editor.chain().focus().setMark("textStyle", { fontSize: null }).run()] as const,
+      ...[9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32].map((size) =>
+        [`${size} pt`, () => editor.chain().focus().setMark("textStyle", { fontSize: size }).run()] as const),
+    ]] as const] : []),
     ...(academicFields ? [["Insert report detail", Object.entries(academicLabels).map(([field, label]) =>
       [label, () => editor.chain().focus().insertContent({ type: "academicField", attrs: { field } }).run()] as const)] as const] : []),
   ] as const;

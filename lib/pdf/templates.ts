@@ -1,6 +1,6 @@
 import { renderStructuredCover } from "./structured-cover";
 import { coverBodyWidth, renderCover } from "./cover";
-import { templateParagraphs } from "./template-content";
+import { defaultTemplateContent } from "./template-content";
 import type { Content, TableCell } from "pdfmake/interfaces";
 import type {
   AcademicDetails,
@@ -141,29 +141,22 @@ function buildCustomOrDefaultBody(
   ctx: TemplateRenderContext
 ): Content[] {
   const { academic, formatting } = ctx.report;
-  if (page.content) {
-    const interpolated = interpolateTipTapDoc(page.content, academic);
-    if (page.type === "cover") {
-      for (const node of interpolated.content) {
-        if (node.type === "heading" && !node.attrs?.textAlign) {
-          node.attrs = { ...node.attrs, textAlign: formatting.textAlign };
-        }
+  // The editor and renderer start from the same rich document. A stored
+  // unchanged copy therefore takes the same formatting path as the default.
+  const interpolated = interpolateTipTapDoc(page.content ?? defaultTemplateContent(page.type), academic);
+  if (page.type === "cover") {
+    for (const node of interpolated.content) {
+      if (node.type === "heading" && !node.attrs?.textAlign) {
+        node.attrs = { ...node.attrs, textAlign: formatting.textAlign };
       }
     }
-    return convertTipTapToPdfMake(interpolated, {
-      idPrefix: page.id,
-      formatting,
-      printableWidthPt: ctx.printableWidthPt,
-      printableHeightPt: ctx.printableHeightPt,
-    }).content;
   }
-
-  return (templateParagraphs[page.type] ?? []).map((p) => ({
-    text: interpolateTemplateText(p, academic),
-    alignment: formatting.textAlign,
-    lineHeight: formatting.lineHeight,
-    margin: [0, 0, 0, formatting.paragraphSpacingPt + 4],
-  }));
+  return convertTipTapToPdfMake(interpolated, {
+    idPrefix: page.id,
+    formatting,
+    printableWidthPt: ctx.printableWidthPt,
+    printableHeightPt: ctx.printableHeightPt,
+  }).content;
 }
 
 function renderSignaturePair(

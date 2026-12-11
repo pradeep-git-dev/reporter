@@ -1,3 +1,4 @@
+import { documentFont, documentFontSize } from "@/lib/text-format";
 import type { TipTapDoc, TipTapMark, TipTapNode } from "@/types/report";
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -159,6 +160,12 @@ function sanitizeMarks(marks: TipTapMark[] | undefined): TipTapMark[] | undefine
       if (safeHref) {
         cleaned.push({ type: "link", attrs: { href: safeHref } });
       }
+      continue;
+    }
+    if (mark.type === "textStyle") {
+      const fontSize = documentFontSize(mark.attrs?.fontSize);
+      const fontFamily = documentFont(mark.attrs?.fontFamily);
+      if (fontSize || fontFamily) cleaned.push({ type: mark.type, attrs: { fontSize, fontFamily } });
       continue;
     }
     cleaned.push({ type: mark.type });

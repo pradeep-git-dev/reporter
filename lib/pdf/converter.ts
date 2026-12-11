@@ -1,3 +1,4 @@
+import { documentFont, documentFontSize } from "@/lib/text-format";
 import { headingLabeler, headingLevel } from "./heading-labels";
 import type { Content, TableCell } from "pdfmake/interfaces";
 import type {
@@ -104,6 +105,16 @@ function applyMarksToLeaf(
       case "strike":
         decorations.push("lineThrough");
         break;
+      case "textStyle": {
+        const fontSize = documentFontSize(mark.attrs?.fontSize);
+        const font = documentFont(mark.attrs?.fontFamily);
+        if (fontSize) leaf.fontSize = fontSize;
+        if (font) {
+          leaf.font = font;
+          effectiveFont = font;
+        }
+        break;
+      }
       case "code":
         leaf.font = "LiberationMono";
         effectiveFont = "LiberationMono";
@@ -529,9 +540,10 @@ export function convertTipTapToPdfMake(
               ? formatting.subsectionHeadingSize
               : formatting.bodyFontSize;
 
-        const headingText = numberLabel
-          ? `${numberLabel}  ${plainTitle}`
-          : plainTitle;
+        const inlines = convertInlineNodes(node.content, fontSize, formatting.fontFamily);
+        // A pasted heading can already contain its number. Keep its styled text.
+        const headingText = numberLabel && plainTitle === title
+          ? [{ text: `${numberLabel}  ` }, ...inlines] : inlines;
 
         content.push(
           attachPendingBreak(
