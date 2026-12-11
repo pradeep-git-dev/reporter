@@ -1,0 +1,40 @@
+{
+  "id": "compact-seminar",
+  "name": "Compact Seminar / Internship",
+  "description": "Clean sans-serif layout with 1\" uniform margins and numbered section headings for shorter seminar and internship reports.",
+  "formatting": {
+    "pageSize": "A4",
+    "fontFamily": "LiberationSans",
+    "bodyFontSize": 11,
+    "chapterHeadingSize": 15,
+    "sectionHeadingSize": 13,
+    "subsectionHeadingSize": 11,
+    "lineHeight": 1.4,
+    "paragraphSpacingPt": 6,
+    "textAlign": "justify",
+    "firstLineIndentIn": 0,
+    "marginsIn": {
+      "top": 1,
+      "right": 1,
+      "bottom": 1,
+      "left": 1
+    },
+    "pageBorder": {
+      "enabled": false,
+      "widthPt": 0.75,
+      "insetPt": 24,
+      "color": "#334155",
+      "style": "single"
+    },
+    "chapterHeadingStyle": "numbered_uppercase",
+    "chapterPageBreak": true,
+    "autoNumberChapters": true,
+    "autoNumberSections": true,
+    "tableFontSize": 9.5
+  },
+  "recommendedHiddenPageTypes": [
+    "cover",
+    "title",
+    "bonafide"
+  ]
+}

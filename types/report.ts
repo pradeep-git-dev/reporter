@@ -1,0 +1,192 @@
+export type ReportType =
+  | "major_project"
+  | "minor_project"
+  | "internship"
+  | "seminar"
+  | "custom";
+
+export type CoverVariant = "classic" | "bordered" | "modern" | "university";
+
+export type ReportPageType =
+  | "cover"
+  | "title"
+  | "bonafide"
+  | "declaration"
+  | "submission"
+  | "approval"
+  | "acknowledgement"
+  | "abstract"
+  | "toc"
+  | "list_of_figures"
+  | "list_of_tables"
+  | "references"
+  | "appendix"
+  | "custom";
+
+export type FontFamilyKey =
+  | "LiberationSerif"
+  | "LiberationSans"
+  | "Roboto"
+  | "LiberationMono";
+
+export type TextAlignment = "justify" | "left" | "center" | "right";
+
+export type ChapterHeadingStyle =
+  | "chapter_prefix_centered"
+  | "chapter_prefix_left"
+  | "numbered_uppercase"
+  | "numbered_titlecase";
+
+export type PageNumberPosition = "header" | "footer";
+
+export type ScreenshotSizePreset = "quarter" | "half" | "full" | "custom";
+
+export interface StudentMember {
+  id: string;
+  name: string;
+  rollNumber: string;
+}
+
+export interface FacultyMember {
+  name: string;
+  designation: string;
+  department?: string;
+}
+
+export interface AcademicDetails {
+  collegeName: string;
+  collegeLogo?: string; // PNG/JPEG base64 data URI only
+  university: string;
+  department: string;
+  degree: string;
+  specialization?: string;
+  academicYear: string;
+  projectTitle: string;
+  subtitle?: string;
+  reportType: ReportType;
+  customReportTypeLabel?: string;
+  teamName?: string;
+  students: StudentMember[];
+  guide?: FacultyMember;
+  coGuide?: FacultyMember;
+  hod?: FacultyMember;
+  principal?: FacultyMember;
+  submissionDate?: string;
+  place?: string;
+}
+
+export interface TipTapMark {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+export interface TipTapNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: TipTapNode[];
+  marks?: TipTapMark[];
+  text?: string;
+}
+
+export interface TipTapDoc {
+  type: "doc";
+  content: TipTapNode[];
+}
+
+export interface ReportPage {
+  id: string;
+  type: ReportPageType;
+  title: string;
+  enabled: boolean;
+  placement: "front" | "back";
+  coverVariant?: CoverVariant;
+  content?: TipTapDoc;
+  /** Optional subtitle or lead note for structured pages */
+  subtitle?: string;
+}
+
+export interface ChapterItem {
+  id: string;
+  title: string;
+  content: TipTapDoc;
+}
+
+export interface MarginsInches {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export interface PageBorderSettings {
+  enabled: boolean;
+  widthPt: number;
+  insetPt: number;
+  color: string;
+  style: "single" | "double";
+}
+
+export interface FormattingSettings {
+  presetId: string;
+  pageSize: "A4";
+  fontFamily: FontFamilyKey;
+  bodyFontSize: number;
+  chapterHeadingSize: number;
+  sectionHeadingSize: number;
+  subsectionHeadingSize: number;
+  lineHeight: number;
+  paragraphSpacingPt: number;
+  textAlign: TextAlignment;
+  firstLineIndentIn: number;
+  marginsIn: MarginsInches;
+  pageBorder: PageBorderSettings;
+  chapterHeadingStyle: ChapterHeadingStyle;
+  chapterPageBreak: boolean;
+  autoNumberChapters: boolean;
+  autoNumberSections: boolean;
+  tableFontSize: number;
+}
+
+export type ArabicStartTarget =
+  | { kind: "first_chapter" }
+  | { kind: "page"; pageId: string }
+  | { kind: "chapter"; chapterId: string };
+
+export interface TocSettings {
+  includeSubsections: boolean;
+  includeSubSubsections: boolean;
+  includeFrontMatter: boolean;
+  includeBackMatter: boolean;
+  dotLeader: boolean;
+}
+
+export interface PageNumberingSettings {
+  enabled: boolean;
+  position: PageNumberPosition;
+  alignment: "left" | "center" | "right";
+  hiddenPageIds: string[];
+  romanStartPageId: string | null;
+  romanStartNumber: number;
+  arabicStartTarget: ArabicStartTarget;
+  arabicStartNumber: number;
+  toc: TocSettings;
+}
+
+export interface ReportConfig {
+  id: string;
+  name: string;
+  academic: AcademicDetails;
+  pages: ReportPage[];
+  chapters: ChapterItem[];
+  formatting: FormattingSettings;
+  numbering: PageNumberingSettings;
+  updatedAt?: string;
+}
+
+export interface FormattingPreset {
+  id: string;
+  name: string;
+  description: string;
+  formatting: Omit<FormattingSettings, "presetId">;
+  recommendedHiddenPageTypes?: ReportPageType[];
+}

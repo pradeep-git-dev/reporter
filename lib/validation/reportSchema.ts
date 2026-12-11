@@ -1,0 +1,196 @@
+import { z } from "zod";
+import { validateLogoDataUri } from "./sanitize";
+
+const safeText = (max: number) => z.string().trim().max(max);
+
+export const studentMemberSchema = z.object({
+  id: safeText(64).min(1),
+  name: safeText(120).min(1, "Student name is required"),
+  rollNumber: safeText(40).min(1, "Roll number is required"),
+});
+
+export const facultyMemberSchema = z.object({
+  name: safeText(120).min(1, "Name is required"),
+  designation: safeText(120).min(1, "Designation is required"),
+  department: safeText(160).optional(),
+});
+
+export const academicDetailsSchema = z.object({
+  collegeName: safeText(200).min(1, "College name is required"),
+  collegeLogo: z
+    .string()
+    .optional()
+    .refine(
+      (val) => {
+        if (!val || val.trim() === "") return true;
+        return validateLogoDataUri(val).valid;
+      },
+      { message: "Invalid college logo. Only PNG/JPEG data URIs up to 2 MB are allowed." }
+    ),
+  university: safeText(200).min(1, "University name is required"),
+  department: safeText(160).min(1, "Department is required"),
+  degree: safeText(120).min(1, "Degree is required"),
+  specialization: safeText(160).optional(),
+  academicYear: safeText(40).min(1, "Academic year is required"),
+  projectTitle: safeText(300).min(1, "Project title is required"),
+  subtitle: safeText(300).optional(),
+  reportType: z.enum([
+    "major_project",
+    "minor_project",
+    "internship",
+    "seminar",
+    "custom",
+  ]),
+  customReportTypeLabel: safeText(80).optional(),
+  teamName: safeText(100).optional(),
+  students: z
+    .array(studentMemberSchema)
+    .min(1, "At least one student is required")
+    .max(12, "Maximum 12 students per report"),
+  guide: facultyMemberSchema.optional(),
+  coGuide: facultyMemberSchema.optional(),
+  hod: facultyMemberSchema.optional(),
+  principal: facultyMemberSchema.optional(),
+  submissionDate: safeText(80).optional(),
+  place: safeText(80).optional(),
+});
+
+export interface TipTapNodeInput {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: TipTapNodeInput[];
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  text?: string;
+}
+
+export const tipTapNodeSchema: z.ZodType<TipTapNodeInput> = z.lazy(() =>
+  z.object({
+    type: z.string().min(1).max(40),
+    attrs: z.record(z.string(), z.unknown()).optional(),
+    content: z.array(tipTapNodeSchema).max(1000).optional(),
+    marks: z
+      .array(
+        z.object({
+          type: z.string().min(1).max(40),
+          attrs: z.record(z.string(), z.unknown()).optional(),
+        })
+      )
+      .max(10)
+      .optional(),
+    text: z.string().max(100_000).optional(),
+  })
+);
+
+export const tipTapDocSchema = z.object({
+  type: z.literal("doc"),
+  content: z.array(tipTapNodeSchema).max(2000),
+});
+
+export const reportPageSchema = z.object({
+  id: safeText(64).min(1),
+  type: z.enum([
+    "cover",
+    "title",
+    "bonafide",
+    "declaration",
+    "submission",
+    "approval",
+    "acknowledgement",
+    "abstract",
+    "toc",
+    "list_of_figures",
+    "list_of_tables",
+    "references",
+    "appendix",
+    "custom",
+  ]),
+  title: safeText(160).min(1),
+  enabled: z.boolean(),
+  placement: z.enum(["front", "back"]),
+  coverVariant: z.enum(["classic", "bordered", "modern", "university"]).optional(),
+  content: tipTapDocSchema.optional(),
+  subtitle: safeText(300).optional(),
+});
+
+export const chapterItemSchema = z.object({
+  id: safeText(64).min(1),
+  title: safeText(200).min(1, "Chapter title is required"),
+  content: tipTapDocSchema,
+});
+
+export const formattingSettingsSchema = z.object({
+  presetId: safeText(64).min(1),
+  pageSize: z.literal("A4"),
+  fontFamily: z.enum([
+    "LiberationSerif",
+    "LiberationSans",
+    "Roboto",
+    "LiberationMono",
+  ]),
+  bodyFontSize: z.number().min(8).max(20),
+  chapterHeadingSize: z.number().min(12).max(32),
+  sectionHeadingSize: z.number().min(10).max(26),
+  subsectionHeadingSize: z.number().min(9).max(22),
+  lineHeight: z.number().min(1).max(2.5),
+  paragraphSpacingPt: z.number().min(0).max(36),
+  textAlign: z.enum(["justify", "left", "center", "right"]),
+  firstLineIndentIn: z.number().min(0).max(1),
+  marginsIn: z.object({
+    top: z.number().min(0.4).max(2.5),
+    right: z.number().min(0.4).max(2.5),
+    bottom: z.number().min(0.4).max(2.5),
+    left: z.number().min(0.4).max(2.5),
+  }),
+  pageBorder: z.object({
+    enabled: z.boolean(),
+    widthPt: z.number().min(0.25).max(4),
+    insetPt: z.number().min(8).max(56),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Color must be hex #RRGGBB"),
+    style: z.enum(["single", "double"]),
+  }),
+  chapterHeadingStyle: z.enum([
+    "chapter_prefix_centered",
+    "chapter_prefix_left",
+    "numbered_uppercase",
+    "numbered_titlecase",
+  ]),
+  chapterPageBreak: z.boolean(),
+  autoNumberChapters: z.boolean(),
+  autoNumberSections: z.boolean(),
+  tableFontSize: z.number().min(7).max(16),
+});
+
+export const pageNumberingSettingsSchema = z.object({
+  enabled: z.boolean(),
+  position: z.enum(["header", "footer"]),
+  alignment: z.enum(["left", "center", "right"]),
+  hiddenPageIds: z.array(safeText(64)).max(50),
+  romanStartPageId: safeText(64).nullable(),
+  romanStartNumber: z.number().int().min(1).max(100),
+  arabicStartTarget: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("first_chapter") }),
+    z.object({ kind: z.literal("page"), pageId: safeText(64).min(1) }),
+    z.object({ kind: z.literal("chapter"), chapterId: safeText(64).min(1) }),
+  ]),
+  arabicStartNumber: z.number().int().min(1).max(500),
+  toc: z.object({
+    includeSubsections: z.boolean(),
+    includeSubSubsections: z.boolean(),
+    includeFrontMatter: z.boolean(),
+    includeBackMatter: z.boolean(),
+    dotLeader: z.boolean(),
+  }),
+});
+
+export const reportConfigSchema = z.object({
+  id: safeText(64).min(1),
+  name: safeText(160).min(1),
+  academic: academicDetailsSchema,
+  pages: z.array(reportPageSchema).min(1).max(30),
+  chapters: z.array(chapterItemSchema).max(30),
+  formatting: formattingSettingsSchema,
+  numbering: pageNumberingSettingsSchema,
+  updatedAt: safeText(64).optional(),
+});
+
+export const MAX_REPORT_PAYLOAD_BYTES = 5 * 1024 * 1024; // 5 MB

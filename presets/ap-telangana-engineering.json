@@ -1,0 +1,43 @@
+{
+  "id": "ap-telangana-engineering",
+  "name": "AP & Telangana Engineering (JNTU / AU / OU)",
+  "description": "Tailored for B.Tech/M.Tech project reports with centered chapter headers, 1.5\" binding margin, and subtle page border.",
+  "formatting": {
+    "pageSize": "A4",
+    "fontFamily": "LiberationSerif",
+    "bodyFontSize": 12,
+    "chapterHeadingSize": 16,
+    "sectionHeadingSize": 14,
+    "subsectionHeadingSize": 12,
+    "lineHeight": 1.5,
+    "paragraphSpacingPt": 10,
+    "textAlign": "justify",
+    "firstLineIndentIn": 0,
+    "marginsIn": {
+      "top": 1,
+      "right": 1,
+      "bottom": 1,
+      "left": 1.5
+    },
+    "pageBorder": {
+      "enabled": true,
+      "widthPt": 0.75,
+      "insetPt": 24,
+      "color": "#111827",
+      "style": "single"
+    },
+    "chapterHeadingStyle": "chapter_prefix_centered",
+    "chapterPageBreak": true,
+    "autoNumberChapters": true,
+    "autoNumberSections": true,
+    "tableFontSize": 10
+  },
+  "recommendedHiddenPageTypes": [
+    "cover",
+    "title",
+    "bonafide",
+    "declaration",
+    "submission",
+    "approval"
+  ]
+}

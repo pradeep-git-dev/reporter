@@ -1,0 +1,43 @@
+{
+  "id": "generic-academic",
+  "name": "Standard Academic (Default)",
+  "description": "Standard A4 serif layout with 1.5\" binding left margin, 1\" remaining margins, 12pt body, and 1.5 line spacing.",
+  "formatting": {
+    "pageSize": "A4",
+    "fontFamily": "LiberationSerif",
+    "bodyFontSize": 12,
+    "chapterHeadingSize": 16,
+    "sectionHeadingSize": 14,
+    "subsectionHeadingSize": 12,
+    "lineHeight": 1.5,
+    "paragraphSpacingPt": 8,
+    "textAlign": "justify",
+    "firstLineIndentIn": 0,
+    "marginsIn": {
+      "top": 1,
+      "right": 1,
+      "bottom": 1,
+      "left": 1.5
+    },
+    "pageBorder": {
+      "enabled": false,
+      "widthPt": 0.75,
+      "insetPt": 24,
+      "color": "#1f2937",
+      "style": "single"
+    },
+    "chapterHeadingStyle": "chapter_prefix_centered",
+    "chapterPageBreak": true,
+    "autoNumberChapters": true,
+    "autoNumberSections": true,
+    "tableFontSize": 10
+  },
+  "recommendedHiddenPageTypes": [
+    "cover",
+    "title",
+    "bonafide",
+    "declaration",
+    "submission",
+    "approval"
+  ]
+}
