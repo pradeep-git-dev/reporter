@@ -1,5 +1,5 @@
 import type { Content, TableCell } from "pdfmake/interfaces";
-import { coverField, coverSections, coverTemplate, isStudentElement, syncCoverStudents } from "@/presets/cover-templates";
+import { coverField, coverTemplate, isStudentElement, resolveCoverSections } from "@/presets/cover-templates";
 import type { CoverTextStyle } from "@/types/report";
 import { coverAccent, CoverLayoutError, renderCoverFlow, wrapLongWord, type CoverGroup } from "./cover";
 import type { TemplateRenderContext } from "./templates";
@@ -24,21 +24,27 @@ export function renderStructuredCover(
 ): Content {
   const { page, report, printableWidthPt: width, printableHeightPt: height } = ctx;
   const template = coverTemplate(page.coverTemplate!);
-  const sections = page.coverSections ? syncCoverStudents(page.coverSections, report.academic) : coverSections(template.id, report.academic);
+  const sections = resolveCoverSections(page, report.academic);
   const base: CoverTextStyle = {
     font: report.formatting.fontFamily,
     size: report.formatting.bodyFontSize,
     ...template.style,
   };
   const innerWidth = width - (template.frame === "border" ? 34 : 0);
-  const groups: CoverGroup[] = sections.flatMap((section) => {
+  const sideBySide = page.coverFacultyLayout === "side-by-side";
+  const groups = sections.flatMap((section) => {
+    const faculty = section.id === "guide" || section.id === "reviewed";
+    const limit = faculty && sideBySide ? (innerWidth - 14) / 2 : innerWidth;
     if (!section.enabled) return [];
+    if (faculty && !section.elements.some((item) =>
+      item.id !== "guide-label" && item.id !== "review-label"
+      && (item.rich || (item.text ?? (item.field ? coverField(item.field, report.academic) : "")).trim()))) return [];
     const style = { ...base, ...section.style };
     const renderElement = (item: (typeof section.elements)[number]): Content[] => {
       const itemStyle = { ...base, ...item.defaults, ...section.style, ...item.style };
-      if (item.rich) return [{ stack: convertRich(item.rich, itemStyle, innerWidth), ...pdfStyle(itemStyle) }];
+      if (item.rich) return [{ stack: convertRich(item.rich, itemStyle, limit), ...pdfStyle(itemStyle) }];
       const text = sanitizePlainText(item.text ?? (item.field ? coverField(item.field, report.academic) : ""));
-      return text.trim() ? [{ text, wordBreak: section.id === "students" && section.teamLayout && section.teamLayout !== "vertical" ? "break-all" : wrapLongWord(text), ...pdfStyle(itemStyle) }] : [];
+      return text.trim() ? [{ text, wordBreak: (faculty && sideBySide) || (section.id === "students" && layout !== "vertical") ? "break-all" : wrapLongWord(text), ...pdfStyle(itemStyle) }] : [];
     };
     const layout = section.teamLayout ?? "vertical";
     const members = section.id === "students" && layout !== "vertical" ? section.elements.filter(isStudentElement) : [];
@@ -61,12 +67,21 @@ export function renderStructuredCover(
         ] : [name, roll];
       });
       if (!rows.length) return [];
+      if (!dotted && section.teamTableHeadings) {
+        rows.unshift(["Student Name", "Roll Number"].map((text) => ({
+          text, bold: true, fontSize: 12, alignment: "center",
+        })));
+      }
       return [{
         table: { widths: dotted ? [innerWidth * 0.48, "*", innerWidth * 0.33] : ["*", "*"], body: rows },
         layout: dotted ? {
           hLineWidth: () => 0.5, vLineWidth: () => 0,
           hLineStyle: () => ({ dash: { length: 1, space: 2 } }),
-        } : "lightHorizontalLines",
+        } : {
+          hLineWidth: () => 0.5, vLineWidth: () => 0.5,
+          paddingLeft: () => 4, paddingRight: () => 4,
+          paddingTop: () => 2, paddingBottom: () => 2,
+        },
       }];
     });
     if (section.logo) {
@@ -91,10 +106,25 @@ export function renderStructuredCover(
         margin: [0, 6, 0, 0],
       }] };
     }
-    return [{ content, weight: template.spacing[section.id] ?? 1, spacing: section.spacing }];
+    return [{ faculty, content, weight: template.spacing[section.id] ?? 1, spacing: section.spacing }];
   });
   if (!groups.length) throw new CoverLayoutError("Include at least one cover section with text or a logo.");
-  return renderCoverFlow(groups, {
+  const facultyGroups = groups.filter(({ faculty }) => faculty);
+  const flow: CoverGroup[] = sideBySide && facultyGroups.length > 1
+    ? groups.flatMap<CoverGroup>((group) => {
+      if (!group.faculty) return [group];
+      if (group !== facultyGroups[0]) return [];
+      return [{
+        content: {
+          columns: facultyGroups.map(({ content }) => ({ width: "*", stack: [content] })),
+          columnGap: 14,
+        },
+        weight: group.weight,
+        spacing: group.spacing,
+      }];
+    })
+    : groups;
+  return renderCoverFlow(flow, {
     anchor, height, common: pdfStyle(base), freeSpace: ctx.coverFreeSpace ?? 0,
     pageBreak: ctx.isFirstPageInDoc ? undefined : "before",
     frameStyle: template.frame === "border" ? "border" : undefined,

@@ -125,9 +125,19 @@ export function CoverEditor({ page, academic, kind, onChange }: {
                       onChange={(align) => update(section.id, { logo: { ...logo, align } })} />
                   </div>
                 </>}
-                {section.id === "students" && <Choice label="Team Layout" value={section.teamLayout ?? "vertical"}
+                {section.id === "students" && <><Choice label="Team Layout" value={section.teamLayout ?? "vertical"}
                   options={[["vertical", "Vertical"], ["table", "Table"], ["dotted", "Dotted"]]}
-                  onChange={(teamLayout) => update(section.id, { teamLayout })} />}
+                  onChange={(teamLayout) => update(section.id, { teamLayout })} />
+                  {section.teamLayout === "table" && <Check label="Show table headings" value={section.teamTableHeadings ?? false}
+                    onChange={(teamTableHeadings) => update(section.id, { teamTableHeadings })} />}
+                </>}
+                {(section.id === "guide" || section.id === "reviewed") && <div className="fields">
+                  <Choice label="Faculty arrangement" value={page.coverFacultyLayout ?? "stacked"}
+                    options={[["stacked", "Stacked"], ["side-by-side", "Side-by-side"]]}
+                    onChange={(coverFacultyLayout) => onChange({ coverFacultyLayout })} />
+                  <Choice label="Section alignment" value={section.style?.align ?? defaults.style.align ?? "center"} options={alignments}
+                    onChange={(align) => update(section.id, { style: { ...section.style, align } })} />
+                </div>}
                 {!logo && current && <>
                   <Choice label="Text to edit" value={current.id} options={section.elements.map((item) => [item.id, item.label])} onChange={setActiveElement} />
                   <ElementEditor key={current.id} item={current} academic={academic} inherited={{ ...defaults.style, ...current.defaults, ...section.style }}
@@ -170,7 +180,7 @@ export function CoverEditor({ page, academic, kind, onChange }: {
         }}>Add custom section</button>
         <button type="button" className="quiet-button" onClick={() => {
           if (!window.confirm("Restore the selected template’s default layout and cover text?")) return;
-          onChange({ coverTemplate: id, coverSections: undefined, content: undefined });
+          onChange({ coverTemplate: id, coverSections: undefined, coverFacultyLayout: undefined, content: undefined });
           setActive(undefined);
           setActiveElement(undefined);
         }}>Restore default layout</button>

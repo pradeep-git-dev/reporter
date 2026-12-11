@@ -113,6 +113,7 @@ export interface ReportPage {
   coverVariant?: CoverVariant;
   coverTemplate?: CoverTemplateId;
   coverSections?: CoverSection[];
+  coverFacultyLayout?: "stacked" | "side-by-side";
   coverLogoPosition?: "below" | "above" | "top-left" | "top-right" | "hidden";
   coverLogoSize?: "small" | "medium" | "large";
   style?: TemplateStyle;
@@ -273,6 +274,7 @@ export interface CoverElement {
 }
 
 export interface CoverSection {
+  teamTableHeadings?: boolean;
   teamLayout?: "vertical" | "table" | "dotted";
   id: string;
   label: string;

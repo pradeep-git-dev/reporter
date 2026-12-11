@@ -107,6 +107,7 @@ const coverTextStyle = z.object({
   lineHeight: z.number().min(1).max(2.5).optional(),
 });
 const coverSection = z.object({
+  teamTableHeadings: z.boolean().optional(),
   teamLayout: z.enum(["vertical", "table", "dotted"]).optional(),
   id: safeText(140).min(1), label: safeText(120).min(1), enabled: z.boolean(),
   elements: z.array(z.object({
@@ -146,6 +147,7 @@ export const reportPageSchema = z.object({
   enabled: z.boolean(),
   placement: z.enum(["front", "back"]),
   coverTemplate: z.enum(["classic-academic", "university-bordered", "industry-internship", "university-internship", "technical-seminar", "minimal-academic"]).optional(),
+  coverFacultyLayout: z.enum(["stacked", "side-by-side"]).optional(),
   coverSections: z.array(coverSection).max(30).optional(),
   coverVariant: z.enum(["classic", "bordered", "modern", "university"]).optional(),
   coverLogoPosition: z.enum(["below", "above", "top-left", "top-right", "hidden"]).optional(),

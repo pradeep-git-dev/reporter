@@ -1,10 +1,10 @@
-import { coverSections, defaultCoverTemplate, syncCoverStudents } from "./cover-templates";
+import { coverSections, defaultCoverTemplate, resolveCoverSections } from "./cover-templates";
 import type { AcademicDetails, CoverSection, CoverTemplateId, ReportConfig, ReportKind, ReportPage } from "@/types/report";
 
 export function editableCover(page: ReportPage, kind: ReportKind, academic: AcademicDetails) {
   if (page.coverTemplate) return {
     id: page.coverTemplate,
-    sections: page.coverSections ? syncCoverStudents(page.coverSections, academic) : coverSections(page.coverTemplate, academic),
+    sections: resolveCoverSections(page, academic),
   };
   const id: CoverTemplateId = kind === "academic" && (page.coverVariant === "bordered" || page.coverVariant === "university")
     ? "university-bordered" : kind === "academic" && page.coverVariant === "modern" ? "minimal-academic"
@@ -83,6 +83,7 @@ export function switchCover(
       enabled: old.enabled === reference?.enabled ? section.enabled : old.enabled,
       spacing: old.spacing,
       teamLayout: old.teamLayout,
+      teamTableHeadings: old.teamTableHeadings,
       style: old.style,
       logo: JSON.stringify(old.logo) === JSON.stringify(reference?.logo) ? section.logo : old.logo ?? section.logo,
     };
