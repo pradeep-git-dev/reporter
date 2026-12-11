@@ -303,19 +303,24 @@ export function convertTipTapToPdfMake(
     const rows = (tableNode.content ?? []).filter((r) => r.type === "tableRow");
     if (rows.length === 0) return [];
 
-    // First pass: calculate total grid columns considering colspan
+    // Place cells against spans from previous rows before measuring the table.
+    const occupied = rows.map(() => new Set<number>());
     let maxCols = 0;
-    for (const row of rows) {
-      let rowCols = 0;
-      for (const cell of row.content ?? []) {
-        const cs =
-          typeof cell.attrs?.colspan === "number" && cell.attrs.colspan > 0
-            ? cell.attrs.colspan
-            : 1;
-        rowCols += cs;
-      }
-      if (rowCols > maxCols) maxCols = rowCols;
-    }
+    const placements = rows.map((row, rowIndex) => {
+      let column = 0;
+      return (row.content ?? []).map((node) => {
+        const colSpan = Number(node.attrs?.colspan ?? 1);
+        const rowSpan = Math.min(rows.length - rowIndex, Number(node.attrs?.rowspan ?? 1));
+        while (Array.from({ length: colSpan }, (_, i) => occupied[rowIndex].has(column + i)).some(Boolean)) column++;
+        const start = column;
+        for (let y = rowIndex; y < rowIndex + rowSpan; y++) {
+          for (let x = start; x < start + colSpan; x++) occupied[y].add(x);
+        }
+        column += colSpan;
+        maxCols = Math.max(maxCols, column);
+        return { node, column: start, colSpan, rowSpan };
+      });
+    });
     if (maxCols === 0) return [];
 
     // Count consecutive header rows from the top
@@ -340,37 +345,14 @@ export function convertTipTapToPdfMake(
       null
     );
 
-    for (let r = 0; r < rows.length; r++) {
-      const rowCells = rows[r].content ?? [];
-      let c = 0;
-
-      for (const cellNode of rowCells) {
-        while (c < maxCols && grid[r][c] !== null) {
-          c++;
-        }
-        if (c >= maxCols) break;
-
-        const colSpan = Math.min(
-          maxCols - c,
-          typeof cellNode.attrs?.colspan === "number" &&
-            cellNode.attrs.colspan >= 1
-            ? cellNode.attrs.colspan
-            : 1
-        );
-        const rowSpan = Math.min(
-          rows.length - r,
-          typeof cellNode.attrs?.rowspan === "number" &&
-            cellNode.attrs.rowspan >= 1
-            ? cellNode.attrs.rowspan
-            : 1
-        );
-
-        if (
-          colSpan === 1 &&
-          Array.isArray(cellNode.attrs?.colwidth) &&
-          typeof cellNode.attrs.colwidth[0] === "number"
-        ) {
-          colWidthHints[c] = cellNode.attrs.colwidth[0];
+    for (const [r, placed] of placements.entries()) {
+      for (const { node: cellNode, column: c, colSpan, rowSpan } of placed) {
+        if (r < headerRows && r + rowSpan > headerRows) headerRows = 0;
+        if (Array.isArray(cellNode.attrs?.colwidth)) {
+          for (let i = 0; i < colSpan; i++) {
+            const width = cellNode.attrs.colwidth[i];
+            if (typeof width === "number" && width > 0) colWidthHints[c + i] = width;
+          }
         }
 
         const isHeader = cellNode.type === "tableHeader";
@@ -419,7 +401,6 @@ export function convertTipTapToPdfMake(
           }
         }
 
-        c += colSpan;
       }
 
       // Fill any trailing empty slots in the row
@@ -432,21 +413,16 @@ export function convertTipTapToPdfMake(
 
     const body = grid.map((row) => row.map((cell) => cell ?? { text: "" }));
 
-    let widths: (string | number)[] = Array(maxCols).fill("*");
-    if (colWidthHints.every((w) => w !== null && w > 0)) {
-      const totalHint = colWidthHints.reduce<number>(
-        (sum, w) => sum + (w ?? 0),
-        0
-      );
-      if (totalHint > 0) {
-        widths = colWidthHints.map((w) =>
-          Math.max(
-            36,
-            Math.round(((w ?? 0) / totalHint) * ctx.printableWidthPt * 10) / 10
-          )
-        );
-      }
-    }
+    const columnTotal = Math.max(1, ctx.printableWidthPt);
+    const padding = Math.min(4, columnTotal / maxCols / 10);
+    const stroke = Math.min(0.6, padding / 2);
+    const usableWidth = Math.max(1, columnTotal - maxCols * padding * 2 - (maxCols + 1) * stroke - 1);
+    const hintSum = colWidthHints.reduce<number>((sum, width) => sum + (width ?? 0), 0);
+    const hintCount = colWidthHints.filter((width) => width !== null).length;
+    const weights = colWidthHints.map((width) => width ?? (hintSum / hintCount || 1));
+    const totalWeight = weights.reduce((sum, width) => sum + width, 0);
+    const minimum = usableWidth / maxCols / 2;
+    const widths = weights.map((weight) => minimum + (usableWidth - minimum * maxCols) * weight / totalWeight);
 
     const out: Content[] = [];
     const rawCaption =
@@ -485,11 +461,20 @@ export function convertTipTapToPdfMake(
     const tableElement: Content = {
       table: {
         headerRows,
-        dontBreakRows: true,
         widths,
         body,
       },
-      layout: "academicTable",
+      wordBreak: "break-all",
+      layout: {
+        hLineWidth: () => stroke,
+        vLineWidth: () => stroke,
+        hLineColor: () => "#334155",
+        vLineColor: () => "#334155",
+        paddingLeft: () => padding,
+        paddingRight: () => padding,
+        paddingTop: () => 3,
+        paddingBottom: () => 3,
+      },
       margin: [0, rawCaption ? 0 : 6, 0, formatting.paragraphSpacingPt + 4],
     };
 

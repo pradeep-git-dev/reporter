@@ -104,6 +104,7 @@ export interface ReportPage {
   coverVariant?: CoverVariant;
   style?: TemplateStyle;
   replaceLayout?: boolean;
+  certificate?: { showCollege: boolean; showDepartment: boolean; showLogo: boolean };
   content?: TipTapDoc;
   /** Optional subtitle or lead note for structured pages */
   subtitle?: string;

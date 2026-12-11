@@ -108,7 +108,6 @@ export function FormatFields({ format, numbering, pages, chapters, onFormat, onN
   const update = (changes: Partial<FormattingSettings>) => onFormat({ ...format, ...changes });
   const numbers = (changes: Partial<PageNumberingSettings>) => onNumbering({ ...numbering, ...changes });
   const border = (changes: Partial<FormattingSettings["pageBorder"]>) => update({ pageBorder: { ...format.pageBorder, ...changes } });
-  const toc = (changes: Partial<PageNumberingSettings["toc"]>) => numbers({ toc: { ...numbering.toc, ...changes } });
   const target = numbering.arabicStartTarget;
   const enabledPages = pages.filter((page) => page.enabled);
   const startOptions: [string, string][] = [
@@ -213,14 +212,6 @@ export function FormatFields({ format, numbering, pages, chapters, onFormat, onN
             <NumberField label="Offset (pt)" min={8} max={56} value={format.pageBorder.insetPt} onChange={(insetPt) => border({ insetPt })} />
             <label>Border colour<input type="color" value={format.pageBorder.color} onChange={(event) => border({ color: event.target.value })} /></label>
           </div>
-        </Group>
-        <Group label="Table of contents">
-          <Choice label="TOC style" value={numbering.toc.style ?? (numbering.toc.dotLeader ? "dotted" : "list")} options={[
-            ["table", "Table"], ["list", "List"], ["dotted", "Dotted leaders"],
-          ]} onChange={(style) => toc({ style })} />
-          {([["includeFrontMatter", "Include preliminary sections"], ["includeBackMatter", "Include back matter"],
-            ["includeSubsections", "Include section headings"], ["includeSubSubsections", "Include subsection headings"]] as const)
-            .map(([key, label]) => <Check key={key} label={label} value={numbering.toc[key]} onChange={(checked) => toc({ [key]: checked })} />)}
         </Group>
         <Group label="Page-specific formatting">{pageSettings}</Group>
       </Group>

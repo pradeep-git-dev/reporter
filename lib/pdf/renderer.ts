@@ -1,3 +1,4 @@
+import { CoverLayoutError } from "./cover";
 import { PDFDocument } from "pdf-lib";
 import type { CanvasElement, Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { calculateReportPricing, MAX_REPORT_PAGES, type PricingQuote } from "@/lib/pricing";
@@ -680,6 +681,14 @@ export async function generateReportPdf(
     collectNodePositions(nextBuild.docDef.content, nextPositions);
 
     if (totalPages === resolved.plan.totalPages && positionsMatch(prevPositions, nextPositions)) {
+      const anchors = nextBuild.meta.anchors;
+      for (const [index, anchor] of anchors.entries()) {
+        if (anchor.pageType !== "cover") continue;
+        const first = nextPositions.get(anchor.nodeId);
+        const following = anchors[index + 1];
+        const end = following ? nextPositions.get(following.nodeId) : totalPages + 1;
+        if (first === undefined || end === undefined || end - first !== 1) throw new CoverLayoutError();
+      }
       converged = true;
       break;
     }

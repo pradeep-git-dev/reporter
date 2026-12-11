@@ -209,7 +209,7 @@ function sanitizeAttrs(
     if (Array.isArray(attrs.colwidth)) {
       out.colwidth = attrs.colwidth
         .map((w) => Number(w))
-        .filter((w) => Number.isFinite(w) && w > 0 && w < 2000);
+        .map((w) => Number.isFinite(w) && w > 0 && w < 2000 ? w : 0).slice(0, 20);
     }
   } else if (type === "screenshotPlaceholder") {
     const preset = attrs.sizePreset;

@@ -111,6 +111,7 @@ export const reportPageSchema = z.object({
   placement: z.enum(["front", "back"]),
   coverVariant: z.enum(["classic", "bordered", "modern", "university"]).optional(),
   replaceLayout: z.boolean().optional(),
+  certificate: z.object({ showCollege: z.boolean(), showDepartment: z.boolean(), showLogo: z.boolean() }).optional(),
   style: z.object({
     fontFamily: z.enum(["LiberationSerif", "LiberationSans", "Roboto", "LiberationMono"]).optional(),
     bodyFontSize: z.number().min(8).max(20).optional(),

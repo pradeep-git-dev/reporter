@@ -4,7 +4,7 @@ import { LogoField } from "./logo-field";
 import { defaultTemplateContent, templateParagraphs } from "@/lib/pdf/template-content";
 import { numberedHeadingCount } from "@/lib/pdf/heading-labels";
 import { alignments, bodyAlignments, Check, Choice, fonts, Group, NumberField } from "./format-fields";
-import type { AcademicDetails, ChapterItem, CoverVariant, FormattingSettings, ReportPage } from "@/types/report";
+import type { AcademicDetails, ChapterItem, CoverVariant, FormattingSettings, PageNumberingSettings, ReportPage } from "@/types/report";
 import { RichEditor } from "./rich-editor";
 import { createDefaultReportConfig } from "@/presets";
 
@@ -83,11 +83,36 @@ const covers: { id: CoverVariant; label: string }[] = [
   { id: "university", label: "University" },
 ];
 
-export function Templates({ academic, pages, format, onAcademic, onChange }: {
+function ContentsSettings({ page, numbering, onTitle, onNumbering }: {
+  page: ReportPage;
+  numbering: PageNumberingSettings;
+  onTitle: (title: string) => void;
+  onNumbering: (numbering: PageNumberingSettings) => void;
+}) {
+  const toc = numbering.toc;
+  const update = (changes: Partial<PageNumberingSettings["toc"]>) => onNumbering({ ...numbering, toc: { ...toc, ...changes } });
+  return (
+    <>
+      <div className="fields">
+        <label>TOC title<input value={page.title} maxLength={160} onChange={(event) => onTitle(event.target.value)} /></label>
+        <Choice label="TOC style" value={toc.style ?? (toc.dotLeader ? "dotted" : "list")} options={[
+          ["table", "Table"], ["list", "List"], ["dotted", "Dotted leaders"],
+        ]} onChange={(style) => update({ style })} />
+      </div>
+      {([["includeFrontMatter", "Include preliminary pages"], ["includeBackMatter", "Include back matter"],
+        ["includeSubsections", "Include section headings"], ["includeSubSubsections", "Include subsection headings"]] as const)
+        .map(([key, label]) => <Check key={key} label={label} value={toc[key]} onChange={(checked) => update({ [key]: checked })} />)}
+    </>
+  );
+}
+
+export function Templates({ academic, pages, format, numbering, onNumbering, onAcademic, onChange }: {
   academic: AcademicDetails;
   pages: ReportPage[];
   format: FormattingSettings;
   onAcademic: (changes: Partial<AcademicDetails>) => void;
+  numbering: PageNumberingSettings;
+  onNumbering: (numbering: PageNumberingSettings) => void;
   onChange: (pages: ReportPage[]) => void;
 }) {
   const [selected, setSelected] = useState<string>();
@@ -117,6 +142,8 @@ export function Templates({ academic, pages, format, onAcademic, onChange }: {
         {pages.map((page) => {
           const editable = page.type in templateParagraphs;
           const open = selected === page.id;
+          const toc = page.type === "toc";
+          const certificate = page.certificate ?? { showCollege: true, showDepartment: true, showLogo: true };
           return (
             <li key={page.id}>
               <div className="report-page-row">
@@ -125,21 +152,31 @@ export function Templates({ academic, pages, format, onAcademic, onChange }: {
                   {page.title}
                 </label>
                 {!editable && <span className="meta-text">Automatic</span>}
-                {editable && <button type="button" className="quiet-button" aria-expanded={open}
+                {(editable || toc) && <button type="button" className="quiet-button" aria-expanded={open}
                   aria-controls={`edit-${page.id}`} aria-label={`${open ? "Close" : "Edit"} ${page.title}`}
                   onClick={() => setSelected(open ? undefined : page.id)}>{open ? "Close" : "Edit"}</button>}
               </div>
-              {open && editable && (
+              {open && (editable || toc) && (
                 <section className="page-edit" id={`edit-${page.id}`} aria-label={`Edit ${page.title}`}>
+                  {toc ? <ContentsSettings page={page} numbering={numbering} onTitle={(title) => update(page.id, { title })} onNumbering={onNumbering} /> : <>
+                  {page.type === "bonafide" && !page.replaceLayout && <div className="toolbar">
+                    {([["showCollege", "Show college name"], ["showDepartment", "Show department"], ["showLogo", "Show college logo"]] as const).map(([key, label]) => (
+                      <Check key={key} label={label} value={certificate[key]} onChange={(value) => update(page.id, {
+                        certificate: { ...certificate, [key]: value },
+                      })} />
+                    ))}
+                  </div>}
                   <RichEditor key={`${page.id}-${resetKey}`} academicFields content={page.content ?? defaultTemplateContent(page.type)}
                     onChange={(content) => update(page.id, { content })} />
+                  </>}
                   <Group label="Advanced settings">
                     <PageFormatting page={page} format={format} onChange={(changes) => update(page.id, changes)} />
                     {page.type !== "cover" && page.type !== "title" && <Check label="Show only the heading and edited text"
                       value={page.replaceLayout ?? false} onChange={(replaceLayout) => update(page.id, { replaceLayout })} />}
                     <button type="button" className="quiet-button" onClick={() => {
                       if (!window.confirm("Restore this page’s default text and formatting?")) return;
-                      update(page.id, { title: defaults[page.id]?.title ?? page.title, content: undefined, style: undefined, replaceLayout: undefined, coverVariant: defaults[page.id]?.coverVariant });
+                      update(page.id, { title: defaults[page.id]?.title ?? page.title, content: undefined, style: undefined, replaceLayout: undefined, certificate: undefined, coverVariant: defaults[page.id]?.coverVariant });
+                      if (toc) onNumbering({ ...numbering, toc: createDefaultReportConfig().numbering.toc });
                       setResetKey((key) => key + 1);
                     }}>Restore default page</button>
                   </Group>

@@ -33,3 +33,10 @@
 - Kept common formatting options visible and moved detailed settings into collapsible groups. The PDF preview can be hidden without losing its page position.
 - Verified the full workflow in Chrome at 1440 px and 390 px, including tab switching, refresh, TOC exclusion, and byte-for-byte matching nine-page downloads.
 - Lint, TypeScript, all 25 tests, and the production build passed.
+
+## Phase 3.1 — Cover, certificate, tables, and contents
+
+- Reworked the four A4 cover layouts and regenerated their thumbnails from PDF output. Oversized custom covers report a validation error instead of spilling onto another page.
+- Added independent Bonafide Certificate visibility options, contextual table operations, and TOC editing in Templates.
+- Inspected Poppler renders of all four covers with sample content and with a long title, long college name, logo, and 12 students. Chrome verified cell merge and split, rich HTML table paste, certificate and TOC draft restoration, and PDF generation.
+- ESLint, TypeScript, 31 tests, and the production build passed.

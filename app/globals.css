@@ -171,3 +171,5 @@ summary { cursor: pointer; }
   .builder-actions .menu-content { inset-inline: 0 auto; }
   .tiptap { min-height: 13rem; }
 }
+
+.table-size { display: grid; gap: .55rem; padding: .35rem; }

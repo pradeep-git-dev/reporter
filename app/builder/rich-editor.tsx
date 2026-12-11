@@ -2,6 +2,7 @@
 
 import { Extension, Node, type JSONContent } from "@tiptap/core";
 import { TableKit } from "@tiptap/extension-table";
+import { TableTools } from "./table-tools";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Plugin } from "@tiptap/pm/state";
@@ -157,11 +158,6 @@ export function RichEditor({ content, heading, academicFields, onChange }: {
       ["Bulleted list", () => editor.chain().focus().toggleBulletList().run()],
       ["Numbered list", () => editor.chain().focus().toggleOrderedList().run()],
     ]],
-    ["Table", [
-      ["Insert table", () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()],
-      ["Add table row", () => editor.chain().focus().addRowAfter().run()],
-      ["Delete table", () => editor.chain().focus().deleteTable().run()],
-    ]],
     ["Align", [
       ["Left", () => align("left")], ["Centre", () => align("center")],
       ["Right", () => align("right")], ["Justify", () => align("justify")],
@@ -180,6 +176,7 @@ export function RichEditor({ content, heading, academicFields, onChange }: {
         {inline.map(([label, text, action]) => (
           <button type="button" key={label} className={`format-${label.toLowerCase()}`} aria-label={label} title={label} onClick={action}>{text}</button>
         ))}
+        <TableTools editor={editor} />
         {menus.map(([label, items]) => (
           <details key={label} className="action-menu editor-menu" onToggle={(event) => {
             const menu = event.currentTarget;
