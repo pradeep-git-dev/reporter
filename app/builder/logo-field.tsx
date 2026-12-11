@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 import type { AcademicDetails } from "@/types/report";
 
-export function LogoField({ academic, onChange }: {
+export function LogoField({ academic, onChange, compact }: {
   academic: AcademicDetails;
+  compact?: boolean;
   onChange: (changes: Partial<AcademicDetails>) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -56,7 +57,7 @@ export function LogoField({ academic, onChange }: {
         }}>Remove logo</button>}
       </div>
       {error && <p role="alert">{error}</p>}
-      {academic.collegeLogo && <div className="fields">
+      {!compact && academic.collegeLogo && <div className="fields">
         {(["logoWidthPt", "logoHeightPt"] as const).map((key) => (
           <label key={key}>{key === "logoWidthPt" ? "Maximum logo width (pt)" : "Maximum logo height (pt)"}
             <input type="number" min={16} max={144} value={academic[key] ?? 70} onChange={(event) => {

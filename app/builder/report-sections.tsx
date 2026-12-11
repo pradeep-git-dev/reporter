@@ -1,10 +1,12 @@
 import { useState } from "react";
 import Image from "next/image";
-import { LogoField } from "./logo-field";
+import { CoverEditor } from "./cover-editor";
+import { COVER_TEMPLATES } from "@/presets/cover-templates";
+import { editableCover, switchCover } from "@/presets/cover-draft";
 import { defaultTemplateContent, templateParagraphs } from "@/lib/pdf/template-content";
 import { numberedHeadingCount } from "@/lib/pdf/heading-labels";
 import { alignments, bodyAlignments, Check, Choice, fonts, Group, NumberField } from "./format-fields";
-import type { AcademicDetails, ChapterItem, CoverVariant, FormattingSettings, PageNumberingSettings, ReportKind, ReportPage } from "@/types/report";
+import type { AcademicDetails, ChapterItem, FormattingSettings, PageNumberingSettings, ReportKind, ReportPage } from "@/types/report";
 import { RichEditor } from "./rich-editor";
 import { createDefaultReportConfig } from "@/presets";
 import { createReport } from "@/presets/report-kinds";
@@ -69,7 +71,7 @@ export function ReportPageSettings({ pages, format, onChange }: {
   onChange: (pages: ReportPage[]) => void;
 }) {
   const [pageId, setPageId] = useState(pages[0]?.id);
-  const eligible = pages.filter((item) => item.type !== "toc");
+  const eligible = pages.filter((item) => item.type !== "toc" && item.type !== "cover");
   const page = eligible.find((item) => item.id === pageId) ?? eligible[0];
   if (!page) return <p>No report pages have been added.</p>;
   return (
@@ -81,13 +83,6 @@ export function ReportPageSettings({ pages, format, onChange }: {
     </>
   );
 }
-
-const covers: { id: CoverVariant; label: string }[] = [
-  { id: "classic", label: "Classic" },
-  { id: "bordered", label: "Bordered" },
-  { id: "modern", label: "Modern" },
-  { id: "university", label: "University" },
-];
 
 function ContentsSettings({ page, numbering, onTitle, onNumbering }: {
   page: ReportPage;
@@ -112,12 +107,11 @@ function ContentsSettings({ page, numbering, onTitle, onNumbering }: {
   );
 }
 
-export function Templates({ academic, kind, pages, format, numbering, onNumbering, onAcademic, onChange }: {
+export function Templates({ academic, kind, pages, format, numbering, onNumbering, onChange }: {
   academic: AcademicDetails;
   kind: ReportKind;
   pages: ReportPage[];
   format: FormattingSettings;
-  onAcademic: (changes: Partial<AcademicDetails>) => void;
   numbering: PageNumberingSettings;
   onNumbering: (numbering: PageNumberingSettings) => void;
   onChange: (pages: ReportPage[]) => void;
@@ -130,16 +124,22 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
     onChange(pages.map((page) => page.id === id ? { ...page, ...changes } : page));
   }
 
+  const chosen = cover && editableCover(cover, kind, academic).id;
+
   return (
     <>
       {cover?.enabled && <fieldset className="cover-picker">
         <legend>Cover design</legend>
         <div className="cover-options">
-          {covers.map(({ id, label }) => (
-            <label className="cover-option" key={id}>
-              <input type="radio" name="cover-design" checked={(cover.coverVariant ?? "classic") === id} onChange={() => update(cover.id, { coverVariant: id })} />
-              <Image src={`/covers/${id}.png`} alt="" width={369} height={523} sizes="(max-width: 540px) 35vw, 150px" />
-              <span>{label}</span>
+          {COVER_TEMPLATES.filter((item) => item.kinds.includes(kind)).map((item) => (
+            <label className="cover-option" key={item.id}>
+              <input type="radio" name="cover-design" checked={chosen === item.id} onChange={() => {
+                if ((cover.coverSections || cover.content || cover.style) && !window.confirm("Apply the new template order? Your cover text and compatible section edits will be kept.")) return;
+                update(cover.id, switchCover(cover, item.id, academic, kind));
+              }} />
+              <Image src={`/structured-covers/${item.id}.png`} alt="" width={369} height={523} sizes="(max-width: 540px) 35vw, 150px" />
+              <strong>{item.name}</strong>
+              <span className="meta-text">{item.description}</span>
             </label>
           ))}
         </div>
@@ -164,19 +164,8 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
               </div>
               {open && (editable || toc) && (
                 <section className="page-edit" id={`edit-${page.id}`} aria-label={`Edit ${page.title}`}>
+                  {page.type === "cover" ? <CoverEditor key={chosen} page={page} academic={academic} kind={kind} onChange={(patch) => update(page.id, patch)} /> : <>
                   {toc ? <ContentsSettings page={page} numbering={numbering} onTitle={(title) => update(page.id, { title })} onNumbering={onNumbering} /> : <>
-                  {page.type === "cover" && <>
-                    <Group label="College logo (optional)"><LogoField academic={academic} onChange={onAcademic} /></Group>
-                    <div className="fields">
-                      <Choice label="Logo position" value={page.coverLogoPosition ?? "below"} options={[
-                        ["below", "Below college name"], ["above", "Above college name"],
-                        ["top-left", "Top left"], ["top-right", "Top right"], ["hidden", "Hidden"],
-                      ]} onChange={(coverLogoPosition) => update(page.id, { coverLogoPosition })} />
-                      <Choice label="Logo size" value={page.coverLogoSize ?? "medium"} options={[
-                        ["small", "Small"], ["medium", "Medium"], ["large", "Large"],
-                      ]} onChange={(coverLogoSize) => update(page.id, { coverLogoSize })} />
-                    </div>
-                  </>}
                   {page.type === "bonafide" && !page.replaceLayout && <div className="toolbar">
                     {([["showCollege", "Show college name"], ["showDepartment", "Show department"], ["showLogo", "Show college logo"]] as const).map(([key, label]) => (
                       <Check key={key} label={label} value={certificate[key]} onChange={(value) => update(page.id, {
@@ -189,7 +178,7 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
                   </>}
                   <Group label="Advanced settings">
                     <PageFormatting page={page} format={format} onChange={(changes) => update(page.id, changes)} />
-                    {page.type !== "cover" && page.type !== "title" && <Check label="Show only the heading and edited text"
+                    {page.type !== "title" && <Check label="Show only the heading and edited text"
                       value={page.replaceLayout ?? false} onChange={(replaceLayout) => update(page.id, { replaceLayout })} />}
                     <button type="button" className="quiet-button" onClick={() => {
                       if (!window.confirm("Restore this page’s default text and formatting?")) return;
@@ -202,6 +191,7 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
                       setResetKey((key) => key + 1);
                     }}>Restore default page</button>
                   </Group>
+                  </>}
                 </section>
               )}
             </li>

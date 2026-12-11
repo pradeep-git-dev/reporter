@@ -1,4 +1,5 @@
 import type { ChapterItem, CoverVariant, ReportConfig, ReportKind, ReportPage, ReportType } from "@/types/report";
+import { defaultCoverTemplate } from "./cover-templates";
 import { applyPresetFormatting, createDefaultReportConfig } from "./index";
 
 interface ReportKindConfig {
@@ -42,7 +43,7 @@ export function createReport(kind: ReportKind): ReportConfig {
   }));
   const pages = base.pages.map((page): ReportPage => {
     const next = { ...page, enabled: config.defaultPages?.includes(page.type) ?? page.enabled };
-    if (page.type === "cover") return { ...next, coverVariant: config.cover };
+    if (page.type === "cover") return { ...next, coverVariant: config.cover, coverTemplate: defaultCoverTemplate(kind) };
     if (kind === "internship") {
       if (page.type === "bonafide") return {
         ...next, title: "Internship Certificate",

@@ -202,3 +202,12 @@ summary { cursor: pointer; }
   .download-button { width: 100%; }
   .standalone-choices { grid-template-columns: 1fr; }
 }
+
+.cover-option strong, .cover-option .meta-text { text-align: center; }
+.cover-section-row { gap: .35rem; }
+.cover-section-row button { padding: .3rem .5rem; }
+.cover-drag { cursor: grab; padding-inline: .25rem; color: var(--muted); }
+.cover-section-body { padding: .85rem 0 1rem; }
+.cover-section-body > .fields, .cover-element > .fields, .cover-element > .toolbar, .cover-actions { margin-top: .65rem; }
+.cover-element { margin-block: .75rem; }
+.cover-element textarea { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: .45rem; color: var(--ink); padding: .55rem; font: inherit; }
