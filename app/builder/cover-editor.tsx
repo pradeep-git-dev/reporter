@@ -125,6 +125,9 @@ export function CoverEditor({ page, academic, kind, onChange }: {
                       onChange={(align) => update(section.id, { logo: { ...logo, align } })} />
                   </div>
                 </>}
+                {section.id === "students" && <Choice label="Team Layout" value={section.teamLayout ?? "vertical"}
+                  options={[["vertical", "Vertical"], ["table", "Table"], ["dotted", "Dotted"]]}
+                  onChange={(teamLayout) => update(section.id, { teamLayout })} />}
                 {!logo && current && <>
                   <Choice label="Text to edit" value={current.id} options={section.elements.map((item) => [item.id, item.label])} onChange={setActiveElement} />
                   <ElementEditor key={current.id} item={current} academic={academic} inherited={{ ...defaults.style, ...current.defaults, ...section.style }}

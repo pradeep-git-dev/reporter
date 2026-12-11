@@ -273,6 +273,7 @@ export interface CoverElement {
 }
 
 export interface CoverSection {
+  teamLayout?: "vertical" | "table" | "dotted";
   id: string;
   label: string;
   enabled: boolean;

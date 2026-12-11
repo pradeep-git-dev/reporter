@@ -1,5 +1,5 @@
-import type { Content } from "pdfmake/interfaces";
-import { coverField, coverSections, coverTemplate } from "@/presets/cover-templates";
+import type { Content, TableCell } from "pdfmake/interfaces";
+import { coverField, coverSections, coverTemplate, isStudentElement, syncCoverStudents } from "@/presets/cover-templates";
 import type { CoverTextStyle } from "@/types/report";
 import { coverAccent, CoverLayoutError, renderCoverFlow, wrapLongWord, type CoverGroup } from "./cover";
 import type { TemplateRenderContext } from "./templates";
@@ -24,7 +24,7 @@ export function renderStructuredCover(
 ): Content {
   const { page, report, printableWidthPt: width, printableHeightPt: height } = ctx;
   const template = coverTemplate(page.coverTemplate!);
-  const sections = page.coverSections ?? coverSections(template.id, report.academic);
+  const sections = page.coverSections ? syncCoverStudents(page.coverSections, report.academic) : coverSections(template.id, report.academic);
   const base: CoverTextStyle = {
     font: report.formatting.fontFamily,
     size: report.formatting.bodyFontSize,
@@ -34,11 +34,40 @@ export function renderStructuredCover(
   const groups: CoverGroup[] = sections.flatMap((section) => {
     if (!section.enabled) return [];
     const style = { ...base, ...section.style };
-    const lines: Content[] = section.elements.flatMap<Content>((item) => {
+    const renderElement = (item: (typeof section.elements)[number]): Content[] => {
       const itemStyle = { ...base, ...item.defaults, ...section.style, ...item.style };
       if (item.rich) return [{ stack: convertRich(item.rich, itemStyle, innerWidth), ...pdfStyle(itemStyle) }];
       const text = sanitizePlainText(item.text ?? (item.field ? coverField(item.field, report.academic) : ""));
-      return text.trim() ? [{ text, wordBreak: wrapLongWord(text), ...pdfStyle(itemStyle) }] : [];
+      return text.trim() ? [{ text, wordBreak: section.id === "students" && section.teamLayout && section.teamLayout !== "vertical" ? "break-all" : wrapLongWord(text), ...pdfStyle(itemStyle) }] : [];
+    };
+    const layout = section.teamLayout ?? "vertical";
+    const members = section.id === "students" && layout !== "vertical" ? section.elements.filter(isStudentElement) : [];
+    const lines = section.elements.flatMap<Content>((item) => {
+      if (!members.includes(item)) return renderElement(item);
+      if (item !== members[0]) return [];
+      const dotted = layout === "dotted";
+      const rows = report.academic.students.map(({ id }): TableCell[] => {
+        const cell = (field: string) => {
+          const element = members.find((member) => member.field === field);
+          const stack = element ? renderElement(element) : [];
+          return stack.length ? stack : [{ text: "" }];
+        };
+        const name = { stack: cell(`student:${id}`), wordBreak: "break-all" as const };
+        const roll = { stack: cell(`roll:${id}`), wordBreak: "break-all" as const };
+        return dotted ? [
+          { ...name, border: [false, false, false, false] },
+          { text: "", border: [false, false, false, true] },
+          { ...roll, border: [false, false, false, false] },
+        ] : [name, roll];
+      });
+      if (!rows.length) return [];
+      return [{
+        table: { widths: dotted ? [innerWidth * 0.48, "*", innerWidth * 0.33] : ["*", "*"], body: rows },
+        layout: dotted ? {
+          hLineWidth: () => 0.5, vLineWidth: () => 0,
+          hLineStyle: () => ({ dash: { length: 1, space: 2 } }),
+        } : "lightHorizontalLines",
+      }];
     });
     if (section.logo) {
       const image = section.logo.image ?? (section.logo.source === "college" ? report.academic.collegeLogo : undefined);

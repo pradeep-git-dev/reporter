@@ -113,7 +113,7 @@ describe("PDF downloads", () => {
   it("generates a standalone chapter without including any report templates", async () => {
     const report = createReport("seminar");
     report.pages = [];
-    report.chapters = [{ ...report.chapters[1], enabled: false }, { ...report.chapters[0], content: { type: "doc", content: [paragraph("Seminar notes.")] } }];
+    report.chapters = [{ id: "hidden", title: "Hidden", enabled: false, content: { type: "doc", content: [] } }, { id: "notes", title: "Seminar notes", content: { type: "doc", content: [paragraph("Seminar notes.")] } }];
     const response = await request(report, true);
     expect(response.status).toBe(200);
     expect(response.headers.get("X-Report-Sections")).toBe('[["chapter",1,1,1]]');

@@ -1,4 +1,4 @@
-import { coverField, coverSections } from "@/presets/cover-templates";
+import { coverField, coverSections, syncCoverStudents } from "@/presets/cover-templates";
 import { z } from "zod";
 import { templateParagraphs } from "@/lib/pdf/template-content";
 import type { AcademicDetails, ReportConfig, ReportPage } from "@/types/report";
@@ -57,7 +57,7 @@ export function prepareStandalone(report: ReportConfig): ReportConfig {
   const pages = report.pages.map((page) => page.enabled ? defaultStandalonePage(page, academic) : page);
   for (const page of pages.filter((item) => item.enabled)) {
     if (page.type === "cover" && page.coverTemplate) {
-      const sections = page.coverSections ?? coverSections(page.coverTemplate, academic);
+      const sections = page.coverSections ? syncCoverStudents(page.coverSections, academic) : coverSections(page.coverTemplate, academic);
       const missing = new Set<string>();
       for (const section of sections) {
         if (!section.enabled) continue;

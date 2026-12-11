@@ -140,8 +140,6 @@ summary { cursor: pointer; }
 .quiet-button { color: var(--accent); border-color: transparent; background: transparent; }
 .page-edit { padding: .25rem 0 .75rem; }
 .page-edit .fields { margin-block: .85rem; }
-.chapter-switch { display: flex; align-items: end; gap: .7rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.chapter-switch > label { flex: 1 1 15rem; }
 
 .action-menu { position: relative; width: max-content; max-width: 100%; }
 .action-menu > summary { cursor: pointer; padding: .58rem .75rem; list-style: none; color: var(--accent); border-radius: .45rem; }
@@ -211,3 +209,8 @@ summary { cursor: pointer; }
 .cover-section-body > .fields, .cover-element > .fields, .cover-element > .toolbar, .cover-actions { margin-top: .65rem; }
 .cover-element { margin-block: .75rem; }
 .cover-element textarea { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: .45rem; color: var(--ink); padding: .55rem; font: inherit; }
+
+.chapter-list { margin-bottom: .75rem; }
+.chapter-list-row { flex-wrap: wrap; }
+.chapter-list-row strong { flex: 1 1 9rem; overflow-wrap: anywhere; }
+.chapter-list-row button { padding: .35rem .5rem; }

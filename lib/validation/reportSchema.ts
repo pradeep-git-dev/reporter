@@ -107,6 +107,7 @@ const coverTextStyle = z.object({
   lineHeight: z.number().min(1).max(2.5).optional(),
 });
 const coverSection = z.object({
+  teamLayout: z.enum(["vertical", "table", "dotted"]).optional(),
   id: safeText(140).min(1), label: safeText(120).min(1), enabled: z.boolean(),
   elements: z.array(z.object({
     id: safeText(140).min(1), label: safeText(120).min(1), field: safeText(140).optional(),

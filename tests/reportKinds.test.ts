@@ -10,7 +10,7 @@ describe("report types", () => {
     expect(report.academic.reportType).toBe(kind.type);
     expect(report.formatting.presetId).toBe(kind.preset);
     expect(report.pages[0].coverVariant).toBe(kind.cover);
-    expect(report.chapters.map((chapter) => chapter.title)).toEqual(kind.chapters);
+    expect(report.chapters).toHaveLength(0);
     expect(report.academic.students[0].name).toBe("");
     expect(report.pages.find((page) => page.type === "bonafide")?.enabled).toBe(kind.id !== "seminar");
     Object.assign(report.academic, {
@@ -20,10 +20,13 @@ describe("report types", () => {
       students: [{ id: "sample", name: "Sample Student", rollNumber: "DEMO-1" }],
       organization: "Sample Transit Lab", internshipDuration: "May to July 2026",
     });
-    report.chapters[0].enabled = false;
+    report.chapters = [
+      { id: "hidden", title: "Hidden chapter", enabled: false, content: { type: "doc", content: [] } },
+      { id: "visible", title: "Visible chapter", content: { type: "doc", content: [] } },
+    ];
     const result = await generateReportPdf(reportConfigSchema.parse(report));
     expect(result.pageCount).toBeGreaterThan(6);
-    expect(result.tocEntries.some((entry) => entry.title.includes(kind.chapters[0]))).toBe(false);
-    expect(result.tocEntries.some((entry) => entry.title.includes(kind.chapters[1]))).toBe(true);
+    expect(result.tocEntries.some((entry) => entry.title.includes("Hidden chapter"))).toBe(false);
+    expect(result.tocEntries.some((entry) => entry.title.includes("Visible chapter"))).toBe(true);
   });
 });

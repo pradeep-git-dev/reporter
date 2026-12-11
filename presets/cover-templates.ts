@@ -93,12 +93,36 @@ export function coverField(field: string, academic: AcademicDetails): string {
   }
 }
 
-export function coverSections(id: CoverTemplateId, academic: AcademicDetails): CoverSection[] {
-  const template = coverTemplate(id);
-  const students = academic.students.flatMap(({ id }, index) => [
+function studentElements(academic: AcademicDetails): CoverElement[] {
+  return academic.students.flatMap(({ id }, index) => [
     element(`student-${id}`, `Student ${index + 1} name`, `student:${id}`, { bold: true }),
     element(`roll-${id}`, `Student ${index + 1} roll number`, `roll:${id}`, { size: 9 }),
   ]);
+}
+
+export function isStudentElement(item: CoverElement): boolean {
+  return /^(student|roll):/.test(item.field ?? "");
+}
+
+export function syncCoverStudents(sections: CoverSection[], academic: AcademicDetails): CoverSection[] {
+  return sections.map((section) => {
+    if (section.id !== "students") return section;
+    const defaults = studentElements(academic);
+    const saved = new Map(section.elements.filter(isStudentElement).map((item) => [item.field, item]));
+    const students = defaults.map((item) => {
+      const previous = saved.get(item.field);
+      return previous ? { ...previous, label: item.label } : item;
+    });
+    const start = section.elements.findIndex(isStudentElement);
+    const elements = section.elements.filter((item) => !isStudentElement(item));
+    elements.splice(start < 0 ? Math.min(1, elements.length) : start, 0, ...students);
+    return { ...section, elements };
+  });
+}
+
+export function coverSections(id: CoverTemplateId, academic: AcademicDetails): CoverSection[] {
+  const template = coverTemplate(id);
+  const students = studentElements(academic);
   const data: Record<string, [string, CoverElement[]]> = {
     institution: ["College information", [
       element("college", "College name", "collegeName", { size: 14, bold: true }),

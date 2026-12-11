@@ -207,50 +207,49 @@ export function Chapters({ chapters, format, onChange }: {
   chapters: ChapterItem[];
   onChange: (chapters: ChapterItem[]) => void;
 }) {
-  const [selection, setSelection] = useState(chapters[0]?.id);
-  const index = Math.max(0, chapters.findIndex((chapter) => chapter.id === selection));
-  const chapter = chapters[index];
-  const earlier = chapters.slice(0, index).filter((item) => item.enabled !== false);
+  const [selection, setSelection] = useState<string>();
 
-  function update(changes: Partial<ChapterItem>) {
-    onChange(chapters.map((item) => item.id === chapter.id ? { ...item, ...changes } : item));
-  }
-
-  function move(offset: number) {
+  function move(index: number, offset: number) {
     const reordered = [...chapters];
     [reordered[index], reordered[index + offset]] = [reordered[index + offset], reordered[index]];
-    setSelection(chapter.id);
     onChange(reordered);
   }
 
   return (
     <>
-      <div className="chapter-switch">
-        {chapter && <Choice label="Editing chapter" value={chapter.id} options={chapters.map((item, position) => [item.id, `${position + 1}. ${item.title || "Untitled"}`])} onChange={setSelection} />}
-        <button type="button" disabled={chapters.length >= 30} onClick={() => {
-          const id = crypto.randomUUID();
-          onChange([...chapters, { id, title: "New chapter", content: { type: "doc", content: [] } }]);
-          setSelection(id);
-        }}>Add chapter</button>
-      </div>
-      {chapter && <section aria-label={`Chapter ${index + 1}`}>
-        <label>Chapter title<input maxLength={200} value={chapter.title} onChange={(event) => update({ title: event.target.value })} /></label>
-        <Check label="Include this chapter" value={chapter.enabled !== false} onChange={(enabled) => update({ enabled })} />
-        <RichEditor key={chapter.id} heading={{ format, chapter: earlier.length + 1, offset: earlier.reduce((total, item) => total + numberedHeadingCount(item.content, format), 0) }}
-          content={chapter.content} onChange={(content) => update({ content })} />
-        <details className="action-menu">
-          <summary>Chapter options</summary>
-          <div className="menu-content">
-            <button type="button" disabled={index === 0} onClick={() => move(-1)}>Move up</button>
-            <button type="button" disabled={index === chapters.length - 1} onClick={() => move(1)}>Move down</button>
-            <button type="button" onClick={() => {
-              if (!window.confirm(`Remove “${chapter.title}” from this report?`)) return;
-              setSelection((chapters[index + 1] ?? chapters[index - 1])?.id);
-              onChange(chapters.filter((item) => item.id !== chapter.id));
-            }}>Remove chapter</button>
-          </div>
-        </details>
-      </section>}
+      <ul className="report-page-list chapter-list">
+        {chapters.map((chapter, index) => {
+          const open = selection === chapter.id;
+          const earlier = chapters.slice(0, index).filter((item) => item.enabled !== false);
+          const update = (patch: Partial<ChapterItem>) => onChange(chapters.map((item) => item.id === chapter.id ? { ...item, ...patch } : item));
+          return (
+            <li key={chapter.id}>
+              <div className="report-page-row chapter-list-row">
+                <strong>{index + 1}. {chapter.title || "Untitled chapter"}</strong>
+                <button type="button" className="quiet-button" aria-expanded={open} onClick={() => setSelection(open ? undefined : chapter.id)}>
+                  {open ? "Done" : "Edit"}
+                </button>
+                <button type="button" disabled={index === 0} aria-label={`Move chapter ${index + 1} up`} onClick={() => move(index, -1)}>↑</button>
+                <button type="button" disabled={index + 1 === chapters.length} aria-label={`Move chapter ${index + 1} down`} onClick={() => move(index, 1)}>↓</button>
+                <button type="button" className="quiet-button" aria-label={`Delete chapter ${index + 1}`} onClick={() => {
+                  if (!window.confirm(`Delete “${chapter.title || "Untitled chapter"}” from this report?`)) return;
+                  if (open) setSelection(undefined);
+                  onChange(chapters.filter((item) => item.id !== chapter.id));
+                }}>Delete</button>
+              </div>
+              {open && <section className="page-edit" aria-label={`Chapter ${index + 1}`}>
+                <label>Chapter title<input maxLength={200} value={chapter.title} onChange={(event) => update({ title: event.target.value })} /></label>
+                <Check label="Include this chapter" value={chapter.enabled !== false} onChange={(enabled) => update({ enabled })} />
+                <RichEditor heading={{ format, chapter: earlier.length + 1, offset: earlier.reduce((total, item) => total + numberedHeadingCount(item.content, format), 0) }}
+                  content={chapter.content} onChange={(content) => update({ content })} />
+              </section>}
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" disabled={chapters.length >= 30} onClick={() => {
+        onChange([...chapters, { id: crypto.randomUUID(), title: "Untitled chapter", content: { type: "doc", content: [] } }]);
+      }}>Add Chapter</button>
     </>
   );
 }
