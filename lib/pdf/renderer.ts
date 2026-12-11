@@ -1,3 +1,4 @@
+import type { SectionPages } from "./page-selection";
 import { CoverLayoutError } from "./cover";
 import { PDFDocument } from "pdf-lib";
 import type { CanvasElement, Content, TDocumentDefinitions } from "pdfmake/interfaces";
@@ -39,6 +40,7 @@ export class PageLimitError extends Error {
 export interface GeneratedPdfResult {
   buffer: Buffer;
   pageCount: number;
+  sections: SectionPages[];
   pricing: PricingQuote;
   tocEntries: TocRenderEntry[];
   figureEntries: ListRenderEntry[];
@@ -47,7 +49,7 @@ export interface GeneratedPdfResult {
 }
 
 interface CollectedItemMeta {
-  anchors: { kind: "page" | "chapter"; id: string; nodeId: string; placement?: ReportPage["placement"]; pageType?: ReportPage["type"] }[];
+  anchors: { kind: "page" | "chapter"; id: string; nodeId: string; contentStart: number; placement?: ReportPage["placement"]; pageType?: ReportPage["type"] }[];
   tocRaw: { id: string; title: string; level: 1 | 2 | 3 | 4; source: "front" | "chapter" | "back" }[];
   figureRaw: { id: string; numberLabel: string; caption: string }[];
   tableRaw: { id: string; numberLabel: string; caption: string }[];
@@ -149,42 +151,45 @@ function buildChapterHeadingContent(
   }
 }
 
-function collectNodePositions(
-  node: unknown,
-  positionsMap: Map<string, number>
-): void {
+function visitLayout(node: unknown, visit: (node: Record<string, unknown>) => void): void {
   if (!node) return;
   if (Array.isArray(node)) {
-    for (const item of node) {
-      collectNodePositions(item, positionsMap);
-    }
+    for (const item of node) visitLayout(item, visit);
     return;
   }
   if (typeof node !== "object") return;
-
   const obj = node as Record<string, unknown>;
-  if (
-    typeof obj.id === "string" &&
-    Array.isArray(obj.positions) &&
-    obj.positions.length > 0
-  ) {
-    const firstPos = obj.positions[0] as { pageNumber?: number } | undefined;
-    if (firstPos && typeof firstPos.pageNumber === "number") {
-      positionsMap.set(obj.id, firstPos.pageNumber);
-    }
-  }
+  visit(obj);
+  for (const key of ["content", "stack", "columns", "ul", "ol"]) visitLayout(obj[key], visit);
+  if (obj.table && typeof obj.table === "object") visitLayout((obj.table as { body?: unknown }).body, visit);
+}
 
-  for (const key of ["content", "stack", "columns", "ul", "ol"]) {
-    if (key in obj) {
-      collectNodePositions(obj[key], positionsMap);
-    }
-  }
-  if (obj.table && typeof obj.table === "object") {
-    const tableObj = obj.table as { body?: unknown };
-    if (tableObj.body) {
-      collectNodePositions(tableObj.body, positionsMap);
-    }
-  }
+function collectNodePositions(node: unknown, positionsMap: Map<string, number>): void {
+  visitLayout(node, (obj) => {
+    if (typeof obj.id !== "string" || !Array.isArray(obj.positions)) return;
+    const first = obj.positions[0]?.pageNumber;
+    if (typeof first === "number") positionsMap.set(obj.id, first);
+  });
+}
+
+function sectionRanges(
+  content: Content, anchors: CollectedItemMeta["anchors"], positions: Map<string, number>, report: ReportConfig
+): SectionPages[] {
+  if (!Array.isArray(content)) return [];
+  return anchors.flatMap((anchor, index) => {
+    const first = positions.get(anchor.nodeId);
+    if (first === undefined) return [];
+    const source = anchor.kind === "page" ? report.pages : report.chapters;
+    const sourceIndex = source.findIndex((item) => item.id === anchor.id);
+    let last = first;
+    visitLayout(content.slice(anchor.contentStart, anchors[index + 1]?.contentStart ?? content.length), (node) => {
+      if (!Array.isArray(node.positions)) return;
+      for (const position of node.positions) {
+        if (typeof position?.pageNumber === "number") last = Math.max(last, position.pageNumber);
+      }
+    });
+    return [[anchor.kind, sourceIndex, first, last]];
+  });
 }
 
 function buildDocDefinition(
@@ -241,6 +246,7 @@ function buildDocDefinition(
       id: page.id,
       nodeId: anchorNodeId,
       pageType: page.type,
+      contentStart: content.length - 1,
       placement,
     });
 
@@ -295,6 +301,7 @@ function buildDocDefinition(
       kind: "chapter",
       id: chapter.id,
       nodeId: chapterAnchorId,
+      contentStart: content.length - 1,
     });
 
     const tocTitle = formatting.autoNumberChapters && !hasChapterPrefix(chapter.title)
@@ -661,6 +668,7 @@ export async function generateReportPdf(
 
   // Re-render until the generated indexes and running matter match the output.
   let converged = false;
+  let sections: SectionPages[] = [];
   for (let pass = 2; pass <= 8; pass++) {
     const nextBuild = buildDocDefinition(
       report,
@@ -687,8 +695,11 @@ export async function generateReportPdf(
         const first = nextPositions.get(anchor.nodeId);
         const following = anchors[index + 1];
         const end = following ? nextPositions.get(following.nodeId) : totalPages + 1;
-        if (first === undefined || end === undefined || end - first !== 1) throw new CoverLayoutError();
+        if (first === undefined || end === undefined || end - first !== 1 || (index === 0 && first !== 1)) {
+          throw new CoverLayoutError();
+        }
       }
+      sections = sectionRanges(nextBuild.docDef.content, anchors, nextPositions, report);
       converged = true;
       break;
     }
@@ -714,6 +725,7 @@ export async function generateReportPdf(
   return {
     buffer: finalBuffer,
     pageCount: totalPages,
+    sections,
     pricing,
     tocEntries: resolved.tocEntries,
     figureEntries: resolved.figureEntries,

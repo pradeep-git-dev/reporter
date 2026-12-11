@@ -1,3 +1,6 @@
+import { prepareStandalone, standaloneRequest, StandaloneDetailsError } from "@/lib/validation/standaloneReport";
+import { sanitizeFilename } from "@/lib/pdf/units";
+import type { ReportConfig } from "@/types/report";
 import { CoverLayoutError } from "@/lib/pdf/cover";
 import { generateReportPdf, PageLimitError } from "@/lib/pdf/renderer";
 import { MAX_REPORT_PAYLOAD_BYTES, reportConfigSchema } from "@/lib/validation/reportSchema";
@@ -40,29 +43,50 @@ export async function POST(request: Request) {
       reader.releaseLock();
     }
 
-    let report;
+    let input: unknown;
     try {
-      report = reportConfigSchema.safeParse(JSON.parse(body));
+      input = JSON.parse(body);
     } catch {
-      return Response.json({ error: "Invalid or excessively nested JSON report." }, { status: 400 });
-    }
-    if (!report.success) {
-      const issue = report.error.issues[0];
-      return Response.json({ error: `${issue.path.join(".")}: ${issue.message}` }, { status: 400 });
-    }
-    if (report.data.reportKind === "internship" && (!report.data.academic.organization || !report.data.academic.internshipDuration)) {
-      return Response.json({ error: "Enter the internship organization and duration in Details." }, { status: 400 });
-    }
-    if (!report.data.chapters.some((chapter) => chapter.enabled !== false) && !report.data.pages.some((page) => page.enabled)) {
-      return Response.json({ error: "Enable a template or add a chapter first." }, { status: 400 });
+      return Response.json({ error: "Invalid JSON report." }, { status: 400 });
     }
 
-    const pdf = await generateReportPdf(report.data, { enforcePageLimit: true });
+    const standalone = typeof input === "object" && input !== null && "mode" in input && input.mode === "standalone";
+    let report: ReportConfig;
+    try {
+      if (standalone) {
+        const parsed = standaloneRequest.parse(input);
+        // Keep the submitted list order and indexes for the section table.
+        report = prepareStandalone(parsed.report);
+      } else {
+        report = reportConfigSchema.parse(input);
+      }
+    } catch (cause) {
+      if (cause instanceof StandaloneDetailsError) return Response.json({ error: cause.message }, { status: 400 });
+      if (cause && typeof cause === "object" && "issues" in cause && Array.isArray(cause.issues)) {
+        const issue = cause.issues[0];
+        return Response.json({ error: `${issue.path.join(".")}: ${issue.message}` }, { status: 400 });
+      }
+      return Response.json({ error: "Invalid or excessively nested JSON report." }, { status: 400 });
+    }
+    if (!standalone && report.reportKind === "internship" && (!report.academic.organization || !report.academic.internshipDuration)) {
+      return Response.json({ error: "Enter the internship organization and duration in Details." }, { status: 400 });
+    }
+    if (!report.chapters.some((chapter) => chapter.enabled !== false) && !report.pages.some((page) => page.enabled)) {
+      return Response.json({ error: "Choose a report page or chapter to generate." }, { status: 400 });
+    }
+
+    const pdf = await generateReportPdf(report, { enforcePageLimit: true });
+    const [onlySection] = pdf.sections;
+    const sectionName = pdf.sections.length === 1 && onlySection
+      ? (onlySection[0] === "page" ? report.pages[onlySection[1]]?.title : report.chapters[onlySection[1]]?.title)
+      : undefined;
+    const filename = standalone ? `${pdf.filename.replace(/\.pdf$/, "")}-${sanitizeFilename(sectionName ?? "selected pages")}.pdf` : pdf.filename;
     return new Response(new Uint8Array(pdf.buffer), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${pdf.filename}"`,
+        "Content-Disposition": `inline; filename="${filename}"`,
         "X-Page-Count": String(pdf.pageCount),
+        "X-Report-Sections": JSON.stringify(pdf.sections),
         "Cache-Control": "no-store",
       },
     });

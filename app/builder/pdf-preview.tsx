@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PdfDownload, type DownloadSection } from "./pdf-download";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 
-export function PdfPreview({ bytes, filename, initialPage, onPageChange }: {
+export function PdfPreview({ bytes, filename, count, sections, initialPage, onPageChange }: {
   bytes: ArrayBuffer;
   filename: string;
+  count: number;
+  sections: DownloadSection[];
   initialPage: number;
   onPageChange: (page: number) => void;
 }) {
@@ -15,7 +18,7 @@ export function PdfPreview({ bytes, filename, initialPage, onPageChange }: {
   const [jump, setJump] = useState("");
   const [navigationError, setNavigationError] = useState("");
   const [zoom, setZoom] = useState<number | "fit">("fit");
-  const page = Math.min(requestedPage, document?.numPages ?? requestedPage);
+  const page = Math.min(requestedPage, document?.numPages ?? count);
   function goTo(target: number) {
     if (!document || !Number.isInteger(target) || target < 1 || target > document.numPages) {
       setNavigationError(`Enter a whole page number from 1 to ${document?.numPages ?? 1}.`);
@@ -27,12 +30,8 @@ export function PdfPreview({ bytes, filename, initialPage, onPageChange }: {
     onPageChange(target);
   }
   const [error, setError] = useState("");
-  const downloadRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    const objectUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-    const download = downloadRef.current;
-    download?.setAttribute("href", objectUrl);
     let disposed = false;
     let loading: PDFDocumentLoadingTask | undefined;
 
@@ -54,7 +53,6 @@ export function PdfPreview({ bytes, filename, initialPage, onPageChange }: {
     void load();
     return () => {
       disposed = true;
-      URL.revokeObjectURL(objectUrl);
       void loading?.destroy().catch(() => {});
     };
   }, [bytes]);
@@ -88,37 +86,39 @@ export function PdfPreview({ bytes, filename, initialPage, onPageChange }: {
 
   return (
     <>
-      <div className="preview-controls">
-        <div className="toolbar" aria-label="PDF page navigation" role="group">
-          <button type="button" disabled={!document || page === 1} onClick={() => goTo(1)}>First</button>
-          <button type="button" disabled={!document || page === 1} onClick={() => goTo(page - 1)}>Previous</button>
-          <span aria-live="polite">{document ? `Page ${page} of ${document.numPages}` : "PDF preview"}</span>
-          <button type="button" disabled={!document || page >= document.numPages} onClick={() => goTo(page + 1)}>Next</button>
-          <button type="button" disabled={!document || page >= document.numPages} onClick={() => goTo(document!.numPages)}>Last</button>
+      <div className="preview-body">
+        <div className="preview-controls">
+          <div className="toolbar" aria-label="PDF page navigation" role="group">
+            <button type="button" disabled={!document || page === 1} onClick={() => goTo(1)}>First</button>
+            <button type="button" disabled={!document || page === 1} onClick={() => goTo(page - 1)}>Previous</button>
+            <span aria-live="polite">{document ? `Page ${page} of ${document.numPages}` : "PDF preview"}</span>
+            <button type="button" disabled={!document || page >= document.numPages} onClick={() => goTo(page + 1)}>Next</button>
+            <button type="button" disabled={!document || page >= document.numPages} onClick={() => goTo(document!.numPages)}>Last</button>
+          </div>
         </div>
-        <a ref={downloadRef} download={filename} className="button">Download PDF</a>
-      </div>
-      {document && <div className="preview-tools">
-        <form className="toolbar" onSubmit={(event) => {
-          event.preventDefault();
-          goTo(Number(jump || page));
-        }}>
-          <label>Jump to page<input inputMode="numeric" value={jump} placeholder={String(page)} onChange={(event) => setJump(event.target.value)} /></label>
-          <button type="submit">Go</button>
-        </form>
-        <div className="toolbar" aria-label="PDF zoom" role="group">
-          <button type="button" aria-label="Zoom out" disabled={zoom === 50} onClick={() => setZoom(Math.max(50, (zoom === "fit" ? 100 : zoom) - 25))}>−</button>
-          <span>{zoom === "fit" ? "Fit" : `${zoom}%`}</span>
-          <button type="button" aria-label="Zoom in" disabled={zoom === 200} onClick={() => setZoom(Math.min(200, (zoom === "fit" ? 100 : zoom) + 25))}>+</button>
-          <button type="button" onClick={() => setZoom("fit")}>Fit to page</button>
+        {document && <div className="preview-tools">
+          <form className="toolbar" onSubmit={(event) => {
+            event.preventDefault();
+            goTo(Number(jump || page));
+          }}>
+            <label>Jump to page<input inputMode="numeric" value={jump} placeholder={String(page)} onChange={(event) => setJump(event.target.value)} /></label>
+            <button type="submit">Go</button>
+          </form>
+          <div className="toolbar" aria-label="PDF zoom" role="group">
+            <button type="button" aria-label="Zoom out" disabled={zoom === 50} onClick={() => setZoom(Math.max(50, (zoom === "fit" ? 100 : zoom) - 25))}>−</button>
+            <span>{zoom === "fit" ? "Fit" : `${zoom}%`}</span>
+            <button type="button" aria-label="Zoom in" disabled={zoom === 200} onClick={() => setZoom(Math.min(200, (zoom === "fit" ? 100 : zoom) + 25))}>+</button>
+            <button type="button" onClick={() => setZoom("fit")}>Fit to page</button>
+          </div>
+        </div>}
+        {navigationError && <p role="alert">{navigationError}</p>}
+        {error && <p role="alert">{error}</p>}
+        {!document && !error && <p role="status">Loading PDF…</p>}
+        <div className="canvas-wrap" hidden={!document || Boolean(error)}>
+          <canvas ref={canvasRef} style={zoom === "fit" ? { width: "auto", maxWidth: "100%", maxHeight: "70vh", marginInline: "auto" } : { width: `${zoom}%` }} aria-label={`PDF page ${page}`} />
         </div>
-      </div>}
-      {navigationError && <p role="alert">{navigationError}</p>}
-      {error && <p role="alert">{error}</p>}
-      {!document && !error && <p role="status">Loading PDF…</p>}
-      <div className="canvas-wrap" hidden={!document || Boolean(error)}>
-        <canvas ref={canvasRef} style={zoom === "fit" ? { width: "auto", maxWidth: "100%", maxHeight: "70vh", marginInline: "auto" } : { width: `${zoom}%` }} aria-label={`PDF page ${page}`} />
       </div>
+      <PdfDownload bytes={bytes} filename={filename} count={document?.numPages ?? count} page={page} sections={sections} />
     </>
   );
 }

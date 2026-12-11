@@ -184,3 +184,21 @@ summary { cursor: pointer; }
   .report-kind-options { grid-template-columns: 1fr; }
   .report-kind { grid-template-columns: 5rem 1fr; align-items: center; text-align: left; }
 }
+
+.preview-panel { display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); }
+.preview-panel[hidden] { display: none; }
+.preview-title button { white-space: nowrap; }
+.preview-body { overflow: auto; min-height: 0; padding: .2rem; }
+.pdf-download { padding-top: .65rem; margin-top: .5rem; border-top: 1px solid var(--line); }
+.download-options { margin-bottom: .65rem; }
+.download-options > div { display: grid; gap: .65rem; margin-top: .55rem; max-height: 17rem; overflow-y: auto; }
+.section-choices { display: grid; gap: .35rem; }
+.section-choices small { font-weight: 400; color: var(--muted); }
+.download-action { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .45rem; }
+.download-button { min-height: 46px; justify-content: center; padding-inline: 1.1rem; }
+.standalone-picker { margin-bottom: 1rem; }
+.standalone-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin-top: .8rem; }
+@media (max-width: 600px) {
+  .download-button { width: 100%; }
+  .standalone-choices { grid-template-columns: 1fr; }
+}

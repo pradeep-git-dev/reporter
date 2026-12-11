@@ -297,14 +297,14 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     case "bonafide": {
       const logo = buildLogoNode(academic, 52, "center");
       if (logo && page.certificate?.showLogo !== false) stack.push(logo);
-      if (page.certificate?.showCollege !== false) stack.push({
+      if (academic.collegeName && page.certificate?.showCollege !== false) stack.push({
         text: academic.collegeName.toUpperCase(),
         bold: true,
         fontSize: baseSize + 1,
         alignment: "center",
         margin: [0, 0, 0, 2],
       });
-      if (page.certificate?.showDepartment !== false) stack.push({
+      if (academic.department && page.certificate?.showDepartment !== false) stack.push({
         text: `DEPARTMENT OF ${academic.department.toUpperCase()}`,
         bold: true,
         fontSize: baseSize,
@@ -320,7 +320,7 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
           academic.guide?.name ?? "Internal Guide",
           academic.guide?.designation ?? "Project Guide",
           academic.hod?.name ?? "Head of the Department",
-          academic.hod?.designation ?? `Dept. of ${academic.department}`,
+          academic.hod?.designation || (academic.department ? `Dept. of ${academic.department}` : undefined),
           baseSize - 0.5
         )
       );

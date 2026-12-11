@@ -8,6 +8,9 @@ import type { ReportConfig, ReportKind } from "@/types/report";
 import { AcademicFields } from "./academic-fields";
 import { FormatFields } from "./format-fields";
 import { PdfPreview } from "./pdf-preview";
+import type { DownloadSection } from "./pdf-download";
+import type { SectionPages } from "@/lib/pdf/page-selection";
+import { StandalonePages } from "./standalone-pages";
 import { Chapters, ReportPageSettings, Templates } from "./report-sections";
 
 const sections = ["Details", "Templates", "Chapters", "Formatting"] as const;
@@ -15,6 +18,9 @@ const sections = ["Details", "Templates", "Chapters", "Formatting"] as const;
 interface Preview {
   bytes: ArrayBuffer;
   filename: string;
+  count: number;
+  sections: DownloadSection[];
+  standalone: boolean;
   snapshot: ReportConfig;
   version: number;
 }
@@ -27,6 +33,7 @@ export function Builder() {
   const [previewPage, setPreviewPage] = useState(1);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<Preview>();
+  const [selectingPages, setSelectingPages] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const showPreviewButton = useRef<HTMLButtonElement>(null);
@@ -104,6 +111,7 @@ export function Builder() {
     setPreviewPage(1);
     setPreview(undefined);
     setPreviewOpen(false);
+    setSelectingPages(false);
     setSection("Details");
     setError("");
   }
@@ -118,7 +126,7 @@ export function Builder() {
     if (window.confirm("Start a new report? Choosing a report type will replace this draft.")) setChoosing(true);
   }
 
-  async function generate() {
+  async function generate(selection?: ReportConfig) {
     if (!report || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -128,7 +136,7 @@ export function Builder() {
       const response = await fetch("/api/pdf/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(report),
+        body: JSON.stringify(selection ? { mode: "standalone", report: selection } : report),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -137,8 +145,19 @@ export function Builder() {
       }
       const bytes = await response.arrayBuffer();
       const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "report.pdf";
+      const rendered = selection ?? report;
+      const ranges = JSON.parse(response.headers.get("X-Report-Sections") ?? "[]") as SectionPages[];
+      const sections = ranges.map((range) => {
+        const [kind, index] = range;
+        return { range, title: (kind === "page" ? rendered.pages[index]?.title : rendered.chapters[index]?.title) ?? "Untitled section" };
+      });
+      if (selection || preview?.standalone) setPreviewPage(1);
+      setSelectingPages(false);
       setPreviewOpen(true);
-      setPreview((previous) => ({ bytes, filename, snapshot: report, version: (previous?.version ?? 0) + 1 }));
+      setPreview((previous) => ({
+        bytes, filename, sections, count: Number(response.headers.get("X-Page-Count")) || 1, standalone: Boolean(selection),
+        snapshot: report, version: (previous?.version ?? 0) + 1,
+      }));
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "PDF generation failed.");
     } finally {
@@ -168,9 +187,11 @@ export function Builder() {
           {preview && !previewOpen && <button ref={showPreviewButton} type="button" aria-expanded="false" aria-controls="report-preview" onClick={() => setPreviewOpen(true)}>
             Show preview
           </button>}
-          <button className="button" type="button" onClick={generate} disabled={!report || busy}>
-            {busy ? "Generating…" : stale ? "Update PDF" : "Generate PDF"}
+          <button className="button" type="button" onClick={() => void generate()} disabled={!report || busy}>
+            {busy ? "Generating…" : stale && !preview?.standalone ? "Update PDF" : "Generate PDF"}
           </button>
+          {report && <button type="button" className="quiet-button" aria-expanded={selectingPages}
+            onClick={() => setSelectingPages(!selectingPages)} disabled={busy}>Generate selected pages</button>}
           {report && <details className="action-menu">
             <summary>Draft options</summary>
             <div className="menu-content">
@@ -184,7 +205,8 @@ export function Builder() {
         </div>
       </div>
       {error && <p role="alert" className="notice">{error}</p>}
-      {stale && <p className="notice">Your PDF is out of date. Update it to include your edits.</p>}
+      {stale && <p className="notice">Your PDF is out of date. Generate it again to include your edits.</p>}
+      {report && selectingPages && <StandalonePages report={report} busy={busy} onGenerate={(selection) => void generate(selection)} onCancel={() => setSelectingPages(false)} />}
       {report && (
         <div className={`workspace${splitView ? " workspace-preview" : ""}`}>
           <div className="edit-panel">
@@ -208,13 +230,13 @@ export function Builder() {
           {preview && (
             <section className="panel preview-panel" id="report-preview" aria-label="PDF preview" hidden={!previewOpen}>
               <div className="preview-title">
-                <h2 tabIndex={-1} ref={previewHeading}>PDF preview</h2>
+                <h2 tabIndex={-1} ref={previewHeading}>{preview.standalone ? "Selected pages preview" : "PDF preview"}</h2>
                 <button type="button" className="quiet-button" onClick={() => {
                   setPreviewOpen(false);
                   requestAnimationFrame(() => showPreviewButton.current?.focus());
                 }}>Hide preview</button>
               </div>
-              <PdfPreview key={preview.version} bytes={preview.bytes} filename={preview.filename} initialPage={previewPage} onPageChange={setPreviewPage} />
+              <PdfPreview key={preview.version} bytes={preview.bytes} filename={preview.filename} count={preview.count} sections={preview.sections} initialPage={previewPage} onPageChange={setPreviewPage} />
             </section>
           )}
         </div>

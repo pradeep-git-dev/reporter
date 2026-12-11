@@ -16,6 +16,10 @@ const border = {
   vLineColor: () => "#102b26",
 };
 
+function wrapLongWord(text: string): "normal" | "break-all" {
+  return /\S{36}/u.test(text) ? "break-all" : "normal";
+}
+
 const inset = {
   hLineWidth: () => 0,
   vLineWidth: (index: number) => index === 0 ? 4 : 0,
@@ -55,7 +59,7 @@ export function renderCover({
   }] : [];
   const institution: Content = {
     stack: [
-      { text: academic.collegeName, bold: true, fontSize: bodySize + 2 },
+      { text: academic.collegeName, wordBreak: wrapLongWord(academic.collegeName), bold: true, fontSize: bodySize + 2 },
       ...(academic.department ? [{ text: academic.department, fontSize: bodySize }] : []),
       ...(academic.university && variant !== "university" ? [{ text: academic.university, fontSize: bodySize - 1 }] : []),
     ], margin: [0, 0, 0, gap * 2],
@@ -64,7 +68,7 @@ export function renderCover({
   const title: Content = {
     stack: [
       { text: subtitle.toUpperCase(), bold: true, color: "#345a4f", fontSize: bodySize - 0.5, margin: [0, 0, 0, gap] },
-      { text: academic.projectTitle, bold: true, fontSize: titleSize, lineHeight: 1.13 },
+      { text: academic.projectTitle, wordBreak: wrapLongWord(academic.projectTitle), bold: true, fontSize: titleSize, lineHeight: 1.13 },
       ...(academic.subtitle ? [{ text: academic.subtitle, italics: true, fontSize: bodySize, margin: [0, gap, 0, 0] as [number, number, number, number] }] : []),
     ], margin: [0, 0, 0, gap * 2],
   };

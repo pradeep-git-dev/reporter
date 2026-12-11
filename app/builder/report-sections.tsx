@@ -51,7 +51,7 @@ export function PageFormatting({ page, format, onChange }: {
   const coverLayout = page.type === "cover" || page.type === "title";
   return (
     <>
-      <label>Page title<input value={page.title} maxLength={160} onChange={(event) => onChange({ title: event.target.value })} /></label>
+      {page.type !== "toc" && <label>Page title<input value={page.title} maxLength={160} onChange={(event) => onChange({ title: event.target.value })} /></label>}
       <TemplateStyleFields
         style={page.style ?? {}}
         format={format}
@@ -69,11 +69,12 @@ export function ReportPageSettings({ pages, format, onChange }: {
   onChange: (pages: ReportPage[]) => void;
 }) {
   const [pageId, setPageId] = useState(pages[0]?.id);
-  const page = pages.find((item) => item.id === pageId) ?? pages[0];
+  const eligible = pages.filter((item) => item.type !== "toc");
+  const page = eligible.find((item) => item.id === pageId) ?? eligible[0];
   if (!page) return <p>No report pages have been added.</p>;
   return (
     <>
-      <Choice label="Page to format" value={page.id} options={pages.map((item) => [item.id, item.title])} onChange={setPageId} />
+      <Choice label="Page to format" value={page.id} options={eligible.map((item) => [item.id, item.title])} onChange={setPageId} />
       <PageFormatting key={page.id} page={page} format={format} onChange={(changes) => {
         onChange(pages.map((item) => item.id === page.id ? { ...item, ...changes } : item));
       }} />

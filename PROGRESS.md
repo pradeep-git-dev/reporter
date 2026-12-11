@@ -46,3 +46,10 @@
 - Added project, internship, and seminar report configurations to the shared builder, including distinct forms, cover defaults, templates, chapters, and formatting.
 - Preserved legacy drafts as academic reports and verified that all three kinds reopen directly after restarting Chrome. Inspected their generated report covers.
 - ESLint, TypeScript, 34 tests, and the production build passed.
+
+## Phase 3.3 — Flexible downloads
+
+- Added a bottom download action with full report, current page, section, and custom range modes. Section ranges come from final PDF layout, including cases where sections span or share pages.
+- Extracted subsets directly from the preview PDF with pdf-lib. Added standalone generation with section-specific validation.
+- Verified all download modes in Chrome with a 21-page report. Downloads did not trigger another render; the full download matched the preview bytes and the extracted current page matched the source page pixel for pixel in Poppler. On a mobile viewport, previewed and downloaded a cover and a cover-plus-certificate PDF from a partially completed draft.
+- ESLint, TypeScript, all 39 tests, and the production build passed.

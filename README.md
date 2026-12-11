@@ -7,7 +7,8 @@ Reporter builds academic project reports and seminars. Enter your academic detai
 1. Open `/builder` and choose an academic project, internship, or seminar report. Enter the relevant details. Existing drafts open directly, and **New report** under **Draft options** lets you switch types after confirming.
 2. Choose a cover from the four PDF thumbnails and check the pages to include. Use **Edit** to customize a page, and **Insert report detail** in the editor to add information such as the project title or guide name. Changing the cover design keeps your edits. Edit the Table of Contents in the report page list, or choose which institution details appear on the Bonafide Certificate.
 3. Write in **Chapters**. Choose table dimensions when inserting a table, and use **Table options** from inside it to change the grid or merge selected cells. Then keep the default formatting or adjust the preset, font, spacing, page numbers, and border. **Advanced settings** contains margins, pagination, headers and footers, heading styles, TOC options, and individual page formatting. An optional PNG, JPEG, or WebP logo keeps its aspect ratio.
-4. Choose **Generate PDF**, inspect the preview, then choose **Download PDF**. Hide the preview to return to full-width editing. Regenerate after edits to refresh the pages and TOC.
+4. Choose **Generate PDF** and inspect the preview. Use **Download options** to save the full report, current page, selected sections, or a range such as `2, 5, 8–10`. Extracted pages retain their printed numbering.
+5. To prepare a cover, certificate, or another section on its own, choose **Generate selected pages** and preview your selection. Reporter checks the details required for those sections.
 
 Reporter saves edits to IndexedDB and restores the latest draft on the same browser profile and site. Wait for **All changes saved** before closing the tab. **Reset draft** under **Draft options** restores the selected report type’s defaults after confirmation. Generating a PDF sends the current report to the same-origin server for rendering. The server returns the PDF directly without storing the draft.
 
@@ -37,7 +38,7 @@ npm start
 
 ## PDF endpoint
 
-`POST /api/pdf/generate` accepts a JSON `ReportConfig` and returns `application/pdf`, a suggested filename in `Content-Disposition`, and the rendered page count in `X-Page-Count`. Invalid reports return a JSON error. Requests are limited to 5 MB and generated reports to 50 pages.
+`POST /api/pdf/generate` accepts a JSON `ReportConfig` and returns `application/pdf`, a suggested filename in `Content-Disposition`, the rendered page count in `X-Page-Count`, and section ranges in `X-Report-Sections`. Each range is `[kind, index, firstPage, lastPage]`, with a zero-based index in the submitted template or chapter list and one-based physical page numbers. For standalone generation, send `{ "mode": "standalone", "report": ... }` with only the chosen sections enabled. Invalid reports return a JSON error. Requests are limited to 5 MB and generated reports to 50 pages.
 
 ## Known limitations
 
@@ -45,3 +46,5 @@ npm start
 - WebP uploads are converted to an aspect-preserving PNG in the browser. The PDF endpoint accepts embedded PNG and JPEG data.
 - Reporter adjusts running text and border placement to fit available margins. Long headers and footers may be shortened.
 - The preview shows the last generated PDF. Generate again after edits to refresh it.
+- Downloads include whole physical pages. When two sections share a page, selecting either includes that page.
+- Covers are limited to one A4 page. If edited cover content exceeds that space, shorten the text, reduce the logo, or use smaller margins.
