@@ -50,7 +50,10 @@ export async function POST(request: Request) {
       const issue = report.error.issues[0];
       return Response.json({ error: `${issue.path.join(".")}: ${issue.message}` }, { status: 400 });
     }
-    if (!report.data.chapters.length && !report.data.pages.some((page) => page.enabled)) {
+    if (report.data.reportKind === "internship" && (!report.data.academic.organization || !report.data.academic.internshipDuration)) {
+      return Response.json({ error: "Enter the internship organization and duration in Details." }, { status: 400 });
+    }
+    if (!report.data.chapters.some((chapter) => chapter.enabled !== false) && !report.data.pages.some((page) => page.enabled)) {
       return Response.json({ error: "Enable a template or add a chapter first." }, { status: 400 });
     }
 

@@ -4,11 +4,16 @@ import { LogoField } from "./logo-field";
 import { defaultTemplateContent, templateParagraphs } from "@/lib/pdf/template-content";
 import { numberedHeadingCount } from "@/lib/pdf/heading-labels";
 import { alignments, bodyAlignments, Check, Choice, fonts, Group, NumberField } from "./format-fields";
-import type { AcademicDetails, ChapterItem, CoverVariant, FormattingSettings, PageNumberingSettings, ReportPage } from "@/types/report";
+import type { AcademicDetails, ChapterItem, CoverVariant, FormattingSettings, PageNumberingSettings, ReportKind, ReportPage } from "@/types/report";
 import { RichEditor } from "./rich-editor";
 import { createDefaultReportConfig } from "@/presets";
+import { createReport } from "@/presets/report-kinds";
 
-const defaults = Object.fromEntries(createDefaultReportConfig().pages.map((page) => [page.id, page]));
+const defaults = {
+  academic: createReport("academic").pages,
+  internship: createReport("internship").pages,
+  seminar: createReport("seminar").pages,
+};
 const inherit = ["", "Use report default"] as const;
 
 function TemplateStyleFields({ style, format, coverLayout, hasBody, onChange }: {
@@ -106,8 +111,9 @@ function ContentsSettings({ page, numbering, onTitle, onNumbering }: {
   );
 }
 
-export function Templates({ academic, pages, format, numbering, onNumbering, onAcademic, onChange }: {
+export function Templates({ academic, kind, pages, format, numbering, onNumbering, onAcademic, onChange }: {
   academic: AcademicDetails;
+  kind: ReportKind;
   pages: ReportPage[];
   format: FormattingSettings;
   onAcademic: (changes: Partial<AcademicDetails>) => void;
@@ -175,7 +181,11 @@ export function Templates({ academic, pages, format, numbering, onNumbering, onA
                       value={page.replaceLayout ?? false} onChange={(replaceLayout) => update(page.id, { replaceLayout })} />}
                     <button type="button" className="quiet-button" onClick={() => {
                       if (!window.confirm("Restore this page’s default text and formatting?")) return;
-                      update(page.id, { title: defaults[page.id]?.title ?? page.title, content: undefined, style: undefined, replaceLayout: undefined, certificate: undefined, coverVariant: defaults[page.id]?.coverVariant });
+                      const original = defaults[kind].find((item) => item.id === page.id);
+                      update(page.id, {
+                        title: original?.title ?? page.title, content: original?.content, style: undefined,
+                        replaceLayout: undefined, certificate: undefined, coverVariant: original?.coverVariant ?? page.coverVariant,
+                      });
                       if (toc) onNumbering({ ...numbering, toc: createDefaultReportConfig().numbering.toc });
                       setResetKey((key) => key + 1);
                     }}>Restore default page</button>
@@ -198,6 +208,7 @@ export function Chapters({ chapters, format, onChange }: {
   const [selection, setSelection] = useState(chapters[0]?.id);
   const index = Math.max(0, chapters.findIndex((chapter) => chapter.id === selection));
   const chapter = chapters[index];
+  const earlier = chapters.slice(0, index).filter((item) => item.enabled !== false);
 
   function update(changes: Partial<ChapterItem>) {
     onChange(chapters.map((item) => item.id === chapter.id ? { ...item, ...changes } : item));
@@ -222,7 +233,8 @@ export function Chapters({ chapters, format, onChange }: {
       </div>
       {chapter && <section aria-label={`Chapter ${index + 1}`}>
         <label>Chapter title<input maxLength={200} value={chapter.title} onChange={(event) => update({ title: event.target.value })} /></label>
-        <RichEditor key={chapter.id} heading={{ format, chapter: index + 1, offset: chapters.slice(0, index).reduce((total, item) => total + numberedHeadingCount(item.content, format), 0) }}
+        <Check label="Include this chapter" value={chapter.enabled !== false} onChange={(enabled) => update({ enabled })} />
+        <RichEditor key={chapter.id} heading={{ format, chapter: earlier.length + 1, offset: earlier.reduce((total, item) => total + numberedHeadingCount(item.content, format), 0) }}
           content={chapter.content} onChange={(content) => update({ content })} />
         <details className="action-menu">
           <summary>Chapter options</summary>

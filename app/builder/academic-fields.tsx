@@ -1,4 +1,4 @@
-import type { AcademicDetails } from "@/types/report";
+import type { AcademicDetails, ReportKind } from "@/types/report";
 
 const fields = [
   ["projectTitle", "Project title", 300],
@@ -17,19 +17,34 @@ const roles = [
   ["guide", "Guide"], ["coGuide", "Co-guide"], ["hod", "Department head"], ["principal", "Principal"],
 ] as const;
 
-export function AcademicFields({ academic, onChange }: {
+export function AcademicFields({ academic, kind, onChange }: {
   academic: AcademicDetails;
+  kind: ReportKind;
   onChange: (changes: Partial<AcademicDetails>) => void;
 }) {
+  const internship = kind === "internship";
+  const title = internship ? "Internship title" : kind === "seminar" ? "Seminar title" : "Project title";
+  const facultyRoles = internship ? [["guide", "Faculty coordinator"]] as const
+    : kind === "seminar" ? [["guide", "Faculty guide"], ["hod", "Department head"]] as const : roles;
+
   return (
     <>
       <div className="fields">
-        {fields.map(([key, label, maxLength]) => (
+        {fields.filter(([key]) => kind === "academic" || key !== "teamName").map(([key, label, maxLength]) => (
+          <label key={key}>{key === "projectTitle" ? title : label}
+            <input value={academic[key] ?? ""} maxLength={maxLength} onChange={(event) => onChange({ [key]: event.target.value })} />
+          </label>
+        ))}
+        {internship && ([
+          ["organization", "Company or organization", 200],
+          ["internshipDuration", "Internship duration", 100],
+          ["industryMentor", "Industry mentor", 120],
+        ] as const).map(([key, label, maxLength]) => (
           <label key={key}>{label}
             <input value={academic[key] ?? ""} maxLength={maxLength} onChange={(event) => onChange({ [key]: event.target.value })} />
           </label>
         ))}
-        <label>Report type
+        {kind === "academic" && <label>Report type
           <select value={academic.reportType} onChange={(event) => onChange({ reportType: event.target.value as AcademicDetails["reportType"] })}>
             <option value="major_project">Major project</option>
             <option value="minor_project">Minor project</option>
@@ -37,14 +52,14 @@ export function AcademicFields({ academic, onChange }: {
             <option value="seminar">Seminar</option>
             <option value="custom">Custom</option>
           </select>
-        </label>
-        {academic.reportType === "custom" && (
+        </label>}
+        {kind === "academic" && academic.reportType === "custom" && (
           <label>Custom report type
             <input maxLength={80} value={academic.customReportTypeLabel ?? ""} onChange={(event) => onChange({ customReportTypeLabel: event.target.value })} />
           </label>
         )}
       </div>
-      <h3>Team members</h3>
+      <h3>{kind === "academic" ? "Team members" : "Students"}</h3>
       {academic.students.map((student, index) => (
         <div className="member-row" key={student.id}>
           <label>Student {index + 1} name
@@ -66,7 +81,7 @@ export function AcademicFields({ academic, onChange }: {
         students: [...academic.students, { id: crypto.randomUUID(), name: "", rollNumber: "" }],
       })}>Add student</button>
       <h3>Faculty</h3>
-      {roles.map(([key, label]) => {
+      {facultyRoles.map(([key, label]) => {
         const faculty = academic[key];
         return (
           <fieldset key={key}>

@@ -69,6 +69,9 @@ export function interpolateTemplateText(
     "{{principalName}}": academic.principal?.name ?? "the Principal",
     "{{submissionDate}}": academic.submissionDate ?? "",
     "{{place}}": academic.place ?? "",
+    "{{organization}}": academic.organization ?? "",
+    "{{internshipDuration}}": academic.internshipDuration ?? "",
+    "{{industryMentor}}": academic.industryMentor || "the industry mentor",
   };
 
   replacements["{{studentName}}"] = academic.students[0]?.name ?? "";

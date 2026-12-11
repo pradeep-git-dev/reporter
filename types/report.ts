@@ -1,3 +1,5 @@
+export type ReportKind = "academic" | "internship" | "seminar";
+
 export type ReportType =
   | "major_project"
   | "minor_project"
@@ -67,6 +69,9 @@ export interface AcademicDetails {
   subtitle?: string;
   reportType: ReportType;
   customReportTypeLabel?: string;
+  organization?: string;
+  internshipDuration?: string;
+  industryMentor?: string;
   teamName?: string;
   students: StudentMember[];
   guide?: FacultyMember;
@@ -111,6 +116,7 @@ export interface ReportPage {
 }
 
 export interface ChapterItem {
+  enabled?: boolean;
   id: string;
   title: string;
   content: TipTapDoc;
@@ -188,6 +194,7 @@ export interface PageNumberingSettings {
 }
 
 export interface ReportConfig {
+  reportKind?: ReportKind;
   id: string;
   name: string;
   academic: AcademicDetails;

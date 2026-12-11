@@ -173,3 +173,14 @@ summary { cursor: pointer; }
 }
 
 .table-size { display: grid; gap: .55rem; padding: .35rem; }
+
+.report-picker h1 { margin-bottom: 1.3rem; }
+.report-kind-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.report-kind { display: grid; justify-items: center; gap: .9rem; padding: 1rem; text-align: center; }
+.report-kind img { width: min(100%, 10rem); height: auto; border: 1px solid var(--line); }
+.report-kind strong, .report-kind span span { display: block; }
+.report-kind span span { margin-top: .3rem; color: var(--muted); font-size: .88rem; font-weight: 400; }
+@media (max-width: 630px) {
+  .report-kind-options { grid-template-columns: 1fr; }
+  .report-kind { grid-template-columns: 5rem 1fr; align-items: center; text-align: left; }
+}

@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { openDraftStore, readDraft, saveDraft } from "@/lib/drafts/local";
-import { createDefaultReportConfig } from "@/presets";
-import type { ReportConfig } from "@/types/report";
+import { createReport } from "@/presets/report-kinds";
+import { ReportPicker } from "./report-picker";
+import type { ReportConfig, ReportKind } from "@/types/report";
 import { AcademicFields } from "./academic-fields";
 import { FormatFields } from "./format-fields";
 import { PdfPreview } from "./pdf-preview";
@@ -19,6 +20,7 @@ interface Preview {
 }
 
 export function Builder() {
+  const [choosing, setChoosing] = useState(false);
   const [report, setReport] = useState<ReportConfig>();
   const [section, setSection] = useState<(typeof sections)[number]>("Details");
   const [draftStatus, setDraftStatus] = useState("Opening local draft…");
@@ -48,15 +50,18 @@ export function Builder() {
         store.current = db;
         const saved = await readDraft(db);
         if (disposed) return;
-        latest.current = saved ?? createDefaultReportConfig();
-        setReport(latest.current);
-        setDraftStatus(saved ? "Draft restored" : "Sample report ready");
+        if (saved) {
+          latest.current = saved;
+          setReport(saved);
+          setDraftStatus("Draft restored");
+        } else {
+          setChoosing(true);
+        }
       } catch {
         if (disposed) return;
         store.current?.close();
         store.current = null;
-        latest.current = createDefaultReportConfig();
-        setReport(latest.current);
+        setChoosing(true);
         setDraftStatus("Local storage unavailable");
       }
     }
@@ -78,6 +83,10 @@ export function Builder() {
   function update(changes: Partial<ReportConfig> | ((current: ReportConfig) => Partial<ReportConfig>)) {
     if (!latest.current) return;
     const next = { ...latest.current, ...(typeof changes === "function" ? changes(latest.current) : changes) };
+    persist(next);
+  }
+
+  function persist(next: ReportConfig) {
     latest.current = next;
     setReport(next);
     if (!store.current) return;
@@ -88,15 +97,25 @@ export function Builder() {
     );
   }
 
-  function resetDraft() {
-    if (!window.confirm("Reset this draft to the sample report? Your edits will be replaced.")) return;
-    update(createDefaultReportConfig());
+  function startReport(kind: ReportKind) {
+    persist(createReport(kind));
+    setChoosing(false);
     setDraftKey((key) => key + 1);
     setPreviewPage(1);
     setPreview(undefined);
     setPreviewOpen(false);
     setSection("Details");
     setError("");
+  }
+
+  function resetDraft() {
+    if (window.confirm("Reset this draft? Your edits will be replaced.")) {
+      startReport(report?.reportKind ?? "academic");
+    }
+  }
+
+  function newReport() {
+    if (window.confirm("Start a new report? Choosing a report type will replace this draft.")) setChoosing(true);
   }
 
   async function generate() {
@@ -133,6 +152,8 @@ export function Builder() {
     requestAnimationFrame(() => stepHeading.current?.focus());
   }
 
+  if (choosing) return <ReportPicker onChoose={startReport} onCancel={report ? () => setChoosing(false) : undefined} />;
+
   const stale = Boolean(preview && preview.snapshot !== report);
   const splitView = Boolean(preview && previewOpen);
 
@@ -153,6 +174,7 @@ export function Builder() {
           {report && <details className="action-menu">
             <summary>Draft options</summary>
             <div className="menu-content">
+              <button type="button" disabled={busy} onClick={newReport}>New report</button>
               <button type="button" disabled={busy} onClick={(event) => {
                 event.currentTarget.closest("details")?.removeAttribute("open");
                 resetDraft();
@@ -173,8 +195,8 @@ export function Builder() {
             </nav>
             <section className="panel step-panel" key={draftKey} aria-labelledby="step-heading">
               <h2 id="step-heading" tabIndex={-1} ref={stepHeading}>{section === "Details" ? "Academic details" : section === "Templates" ? "Report pages" : section}</h2>
-              {section === "Details" && <AcademicFields academic={report.academic} onChange={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} />}
-              {section === "Templates" && <Templates numbering={report.numbering} onNumbering={(numbering) => update({ numbering })} academic={report.academic} pages={report.pages} format={report.formatting} onAcademic={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} onChange={(pages) => update({ pages })} />}
+              {section === "Details" && <AcademicFields kind={report.reportKind ?? "academic"} academic={report.academic} onChange={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} />}
+              {section === "Templates" && <Templates kind={report.reportKind ?? "academic"} numbering={report.numbering} onNumbering={(numbering) => update({ numbering })} academic={report.academic} pages={report.pages} format={report.formatting} onAcademic={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} onChange={(pages) => update({ pages })} />}
               {section === "Chapters" && <Chapters chapters={report.chapters} format={report.formatting} onChange={(chapters) => update({ chapters })} />}
               {section === "Formatting" && <FormatFields pages={report.pages} chapters={report.chapters} pageSettings={<ReportPageSettings pages={report.pages} format={report.formatting} onChange={(pages) => update({ pages })} />} format={report.formatting} numbering={report.numbering} onFormat={(formatting) => update({ formatting })} onNumbering={(numbering) => update({ numbering })} />}
               <div className="step-actions">

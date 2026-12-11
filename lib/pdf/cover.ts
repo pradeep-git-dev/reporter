@@ -78,13 +78,20 @@ export function renderCover({
   const students: Content = studentBlocks.length > 6
     ? { columns: [{ stack: studentBlocks.slice(0, split) }, { stack: studentBlocks.slice(split) }], columnGap: 14 }
     : { stack: studentBlocks };
+  const placement = academic.reportType === "internship"
+    ? [academic.organization, academic.internshipDuration].filter(Boolean).join(" · ")
+    : "";
   const details: Content[] = [
+    ...(placement ? [{ text: placement, bold: true, margin: [0, 0, 0, gap] as [number, number, number, number] }] : []),
     ...(academic.degree ? [{ text: [academic.degree, academic.specialization].filter(Boolean).join(" · "), italics: true, margin: [0, 0, 0, gap] as [number, number, number, number] }] : []),
     { text: "Submitted by", color: "#345a4f", bold: true, margin: [0, 0, 0, 4] },
     students,
     ...(academic.teamName ? [{ text: academic.teamName, italics: true }] : []),
+    ...(academic.reportType === "internship" && academic.industryMentor
+      ? [{ text: `Industry mentor: ${academic.industryMentor}`, margin: [0, gap, 0, 0] as [number, number, number, number] }]
+      : []),
     ...(academic.guide ? [{
-      text: `Under the guidance of ${academic.guide.name}${academic.guide.designation ? `, ${academic.guide.designation}` : ""}`,
+      text: `${academic.reportType === "internship" ? "Faculty coordinator:" : "Under the guidance of"} ${academic.guide.name}${academic.guide.designation ? `, ${academic.guide.designation}` : ""}`,
       margin: [0, gap, 0, 0] as [number, number, number, number],
     }] : []),
     ...(year ? [{ text: year, bold: true, color: "#345a4f", margin: [0, gap * 2, 0, 0] as [number, number, number, number] }] : []),

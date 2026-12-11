@@ -274,7 +274,7 @@ function buildDocDefinition(
     appendPage(page, "front");
   }
 
-  report.chapters.forEach((chapter, idx) => {
+  report.chapters.filter((chapter) => chapter.enabled !== false).forEach((chapter, idx) => {
     const chapterNum = idx + 1;
     const chapterAnchorId = `chapter-start-${chapter.id}`;
     const needsPageBreak =

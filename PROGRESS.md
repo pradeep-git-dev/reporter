@@ -40,3 +40,9 @@
 - Added independent Bonafide Certificate visibility options, contextual table operations, and TOC editing in Templates.
 - Inspected Poppler renders of all four covers with sample content and with a long title, long college name, logo, and 12 students. Chrome verified cell merge and split, rich HTML table paste, certificate and TOC draft restoration, and PDF generation.
 - ESLint, TypeScript, 31 tests, and the production build passed.
+
+## Phase 3.2 — Report types
+
+- Added project, internship, and seminar report configurations to the shared builder, including distinct forms, cover defaults, templates, chapters, and formatting.
+- Preserved legacy drafts as academic reports and verified that all three kinds reopen directly after restarting Chrome. Inspected their generated report covers.
+- ESLint, TypeScript, 34 tests, and the production build passed.

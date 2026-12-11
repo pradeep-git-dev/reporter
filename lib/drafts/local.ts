@@ -19,7 +19,8 @@ export function readDraft(db: IDBDatabase): Promise<ReportConfig | undefined> {
     const request = db.transaction("drafts").objectStore("drafts").get("current");
     request.onsuccess = () => {
       const draft = request.result as StoredDraft | ReportConfig | undefined;
-      resolve(draft && "version" in draft ? draft.report : draft);
+      const report = draft && "version" in draft ? draft.report : draft;
+      resolve(report && { ...report, reportKind: report.reportKind ?? "academic" });
     };
     request.onerror = () => reject(request.error);
   });

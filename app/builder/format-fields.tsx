@@ -113,7 +113,7 @@ export function FormatFields({ format, numbering, pages, chapters, onFormat, onN
   const startOptions: [string, string][] = [
     ["first_chapter", "First chapter"],
     ...enabledPages.map((page): [string, string] => [`page:${page.id}`, page.title]),
-    ...chapters.map((chapter): [string, string] => [`chapter:${chapter.id}`, chapter.title]),
+    ...chapters.filter((chapter) => chapter.enabled !== false).map((chapter): [string, string] => [`chapter:${chapter.id}`, chapter.title]),
   ];
 
   return (

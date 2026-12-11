@@ -44,6 +44,9 @@ export const academicDetailsSchema = z.object({
     "custom",
   ]),
   customReportTypeLabel: safeText(80).optional(),
+  organization: safeText(200).optional(),
+  internshipDuration: safeText(100).optional(),
+  industryMentor: safeText(120).optional(),
   teamName: safeText(100).optional(),
   students: z
     .array(studentMemberSchema)
@@ -129,6 +132,7 @@ export const reportPageSchema = z.object({
 });
 
 export const chapterItemSchema = z.object({
+  enabled: z.boolean().optional(),
   id: safeText(64).min(1),
   title: safeText(200).min(1, "Chapter title is required"),
   content: tipTapDocSchema,
@@ -220,6 +224,7 @@ export const pageNumberingSettingsSchema = z.object({
 });
 
 export const reportConfigSchema = z.object({
+  reportKind: z.enum(["academic", "internship", "seminar"]).optional(),
   id: safeText(64).min(1),
   name: safeText(160).min(1),
   academic: academicDetailsSchema,

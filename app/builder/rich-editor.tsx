@@ -24,7 +24,8 @@ const academicLabels: Record<string, string> = {
   academicYear: "Academic year", reportType: "Report type", students: "All students",
   studentName: "First student name", rollNumber: "First student roll number",
   teamName: "Team name", guideName: "Guide name", hodName: "Department head",
-  principalName: "Principal name", submissionDate: "Submission date", place: "Place",
+  principalName: "Principal name", organization: "Internship organization", internshipDuration: "Internship duration",
+  industryMentor: "Industry mentor", submissionDate: "Submission date", place: "Place",
 };
 
 const AcademicField = Node.create({
