@@ -107,6 +107,8 @@ export interface ReportPage {
   enabled: boolean;
   placement: "front" | "back";
   coverVariant?: CoverVariant;
+  coverLogoPosition?: "below" | "above" | "top-left" | "top-right" | "hidden";
+  coverLogoSize?: "small" | "medium" | "large";
   style?: TemplateStyle;
   replaceLayout?: boolean;
   certificate?: { showCollege: boolean; showDepartment: boolean; showLogo: boolean };

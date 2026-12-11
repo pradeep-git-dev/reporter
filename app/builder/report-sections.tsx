@@ -143,7 +143,6 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
             </label>
           ))}
         </div>
-        <Group label="College logo (optional)"><LogoField academic={academic} onChange={onAcademic} /></Group>
       </fieldset>}
       <ul className="report-page-list">
         {pages.map((page) => {
@@ -166,6 +165,18 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
               {open && (editable || toc) && (
                 <section className="page-edit" id={`edit-${page.id}`} aria-label={`Edit ${page.title}`}>
                   {toc ? <ContentsSettings page={page} numbering={numbering} onTitle={(title) => update(page.id, { title })} onNumbering={onNumbering} /> : <>
+                  {page.type === "cover" && <>
+                    <Group label="College logo (optional)"><LogoField academic={academic} onChange={onAcademic} /></Group>
+                    <div className="fields">
+                      <Choice label="Logo position" value={page.coverLogoPosition ?? "below"} options={[
+                        ["below", "Below college name"], ["above", "Above college name"],
+                        ["top-left", "Top left"], ["top-right", "Top right"], ["hidden", "Hidden"],
+                      ]} onChange={(coverLogoPosition) => update(page.id, { coverLogoPosition })} />
+                      <Choice label="Logo size" value={page.coverLogoSize ?? "medium"} options={[
+                        ["small", "Small"], ["medium", "Medium"], ["large", "Large"],
+                      ]} onChange={(coverLogoSize) => update(page.id, { coverLogoSize })} />
+                    </div>
+                  </>}
                   {page.type === "bonafide" && !page.replaceLayout && <div className="toolbar">
                     {([["showCollege", "Show college name"], ["showDepartment", "Show department"], ["showLogo", "Show college logo"]] as const).map(([key, label]) => (
                       <Check key={key} label={label} value={certificate[key]} onChange={(value) => update(page.id, {
@@ -185,7 +196,7 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
                       const original = defaults[kind].find((item) => item.id === page.id);
                       update(page.id, {
                         title: original?.title ?? page.title, content: original?.content, style: undefined,
-                        replaceLayout: undefined, certificate: undefined, coverVariant: original?.coverVariant ?? page.coverVariant,
+                        replaceLayout: undefined, certificate: undefined, coverLogoPosition: undefined, coverLogoSize: undefined, coverVariant: original?.coverVariant ?? page.coverVariant,
                       });
                       if (toc) onNumbering({ ...numbering, toc: createDefaultReportConfig().numbering.toc });
                       setResetKey((key) => key + 1);

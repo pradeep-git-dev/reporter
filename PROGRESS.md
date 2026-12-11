@@ -53,3 +53,11 @@
 - Extracted subsets directly from the preview PDF with pdf-lib. Added standalone generation with section-specific validation.
 - Verified all download modes in Chrome with a 21-page report. Downloads did not trigger another render; the full download matched the preview bytes and the extracted current page matched the source page pixel for pixel in Poppler. On a mobile viewport, previewed and downloaded a cover and a cover-plus-certificate PDF from a partially completed draft.
 - ESLint, TypeScript, all 39 tests, and the production build passed.
+
+## Cover rendering corrections — Priority 1
+
+- Root cause: cover templates used fixed gaps based on a compact-mode heuristic. The first PDF pass measured page positions for numbering, but cover layout never used the unoccupied height. With identical single-student inputs, the last text baseline was 423–452 points down the A4 page.
+- The existing PDF layout pass now measures each cover after text wrapping, logo sizing, frame padding, and margins. A second pass assigns the free height to the groups that are present, balances exterior spacing, and places the academic year or final line lower. The same sample baselines now fall at 708–722 points. Oversized custom content still produces a one-page validation error with corrective guidance.
+- The cover editor saves five logo placements and three size presets with the draft. The default uses a centred logo on centred covers, below the college name. It preserves the image aspect ratio and any existing saved logo dimensions until a preset is chosen. Hiding the cover logo leaves the shared upload available to the certificate.
+- Regenerated the cover and report-type thumbnails from the corrected PDFs. Visually inspected 12 Poppler renders of all four designs across default, detailed, and edited scenarios. Checked short and long text, one to 12 students, optional fields, all logo placements and size presets, and one-page output. Desktop and mobile Chrome verified logo upload, persisted settings, and one-page PDF generation.
+- ESLint, TypeScript, all 44 regression tests, and the production build passed. The manual-review PDFs are under `output/pdf/cover-review/`. Work stopped after Priority 1 for manual verification.

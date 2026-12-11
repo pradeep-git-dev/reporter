@@ -113,6 +113,8 @@ export const reportPageSchema = z.object({
   enabled: z.boolean(),
   placement: z.enum(["front", "back"]),
   coverVariant: z.enum(["classic", "bordered", "modern", "university"]).optional(),
+  coverLogoPosition: z.enum(["below", "above", "top-left", "top-right", "hidden"]).optional(),
+  coverLogoSize: z.enum(["small", "medium", "large"]).optional(),
   replaceLayout: z.boolean().optional(),
   certificate: z.object({ showCollege: z.boolean(), showDepartment: z.boolean(), showLogo: z.boolean() }).optional(),
   style: z.object({

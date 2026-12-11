@@ -36,6 +36,7 @@ export interface TemplateRenderContext {
   figureEntries: ListRenderEntry[];
   tableEntries: ListRenderEntry[];
   dotLeader: boolean;
+  coverFreeSpace?: number;
 }
 
 function formatStudentsInline(academic: AcademicDetails): string {
@@ -141,6 +142,13 @@ function buildCustomOrDefaultBody(
   const { academic, formatting } = ctx.report;
   if (page.content) {
     const interpolated = interpolateTipTapDoc(page.content, academic);
+    if (page.type === "cover") {
+      for (const node of interpolated.content) {
+        if (node.type === "heading" && !node.attrs?.textAlign) {
+          node.attrs = { ...node.attrs, textAlign: formatting.textAlign };
+        }
+      }
+    }
     return convertTipTapToPdfMake(interpolated, {
       idPrefix: page.id,
       formatting,
@@ -274,6 +282,7 @@ export function renderTemplatePage(ctx: TemplateRenderContext): Content {
     return renderCover({
       variant, academic, formatting, first: isFirstPageInDoc, anchor: anchorId,
       width: ctx.printableWidthPt, height: ctx.printableHeightPt,
+      logoPosition: page.coverLogoPosition, logoSize: page.coverLogoSize, freeSpace: ctx.coverFreeSpace,
       custom: page.content ? buildCustomOrDefaultBody(page, {
         ...ctx, printableWidthPt: coverBodyWidth(variant, ctx.printableWidthPt),
       }) : undefined,

@@ -1,5 +1,5 @@
 import type { SectionPages } from "./page-selection";
-import { CoverLayoutError } from "./cover";
+import { coverEndId, CoverLayoutError } from "./cover";
 import { PDFDocument } from "pdf-lib";
 import type { CanvasElement, Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { calculateReportPricing, MAX_REPORT_PAGES, type PricingQuote } from "@/lib/pricing";
@@ -172,6 +172,30 @@ function collectNodePositions(node: unknown, positionsMap: Map<string, number>):
   });
 }
 
+function measureCoverSpacing(content: Content, anchors: CollectedItemMeta["anchors"]): Map<string, number> {
+  const spacing = new Map<string, number>();
+  const covers = anchors.filter(({ pageType }) => pageType === "cover" || pageType === "title");
+  if (!covers.length) return spacing;
+  const markers = new Map<string, { pageNumber: number; verticalRatio: number; pageInnerHeight: number }>();
+  visitLayout(content, (node) => {
+    if (typeof node.id !== "string" || !Array.isArray(node.positions)) return;
+    const point = node.positions[0];
+    if (point && typeof point.verticalRatio === "number") markers.set(node.id, point);
+  });
+  for (const cover of covers) {
+    const start = markers.get(cover.nodeId);
+    const end = markers.get(coverEndId(cover.nodeId));
+    if (start && end && start.pageNumber === end.pageNumber) {
+      // The end marker already includes the margins, frame padding and wrapping
+      // applied by pdfmake. Reserve a few points for its final line and rounding.
+      spacing.set(cover.id, Math.max(0, (1 - end.verticalRatio) * end.pageInnerHeight - 5));
+    } else if (cover.pageType === "cover") {
+      throw new CoverLayoutError();
+    }
+  }
+  return spacing;
+}
+
 function sectionRanges(
   content: Content, anchors: CollectedItemMeta["anchors"], positions: Map<string, number>, report: ReportConfig
 ): SectionPages[] {
@@ -197,7 +221,8 @@ function buildDocDefinition(
   tocEntries: TocRenderEntry[],
   figureEntries: ListRenderEntry[],
   tableEntries: ListRenderEntry[],
-  pageNumberPlan: PageNumberPlan | null
+  pageNumberPlan: PageNumberPlan | null,
+  coverSpacing?: ReadonlyMap<string, number>
 ): { docDef: TDocumentDefinitions; meta: CollectedItemMeta } {
   const { formatting, numbering } = report;
   const leftPt = inchesToPt(formatting.marginsIn.left);
@@ -236,6 +261,7 @@ function buildDocDefinition(
       figureEntries,
       tableEntries,
       dotLeader: numbering.toc.dotLeader,
+      coverFreeSpace: coverSpacing?.get(page.id),
     });
     content.push(node);
     hasContentBefore = true;
@@ -653,6 +679,7 @@ export async function generateReportPdf(
     .getBuffer();
   const pass1Pdf = await PDFDocument.load(pass1Buffer);
   let totalPages = pass1Pdf.getPageCount();
+  const coverSpacing = measureCoverSpacing(pass1.docDef.content, pass1.meta.anchors);
 
   let prevPositions = new Map<string, number>();
   collectNodePositions(pass1.docDef.content, prevPositions);
@@ -675,7 +702,8 @@ export async function generateReportPdf(
       resolved.tocEntries,
       resolved.figureEntries,
       resolved.tableEntries,
-      resolved.plan
+      resolved.plan,
+      coverSpacing
     );
 
     finalBuffer = await pdfmake
