@@ -10,22 +10,26 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "next": "16.5.1",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.5",
     "@types/pdfmake": "^0.3.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
-    "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

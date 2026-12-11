@@ -1,0 +1,31 @@
+import { PDFDocument } from "pdf-lib";
+import { describe, expect, it } from "vitest";
+import { POST } from "@/app/api/pdf/generate/route";
+import { MAX_REPORT_PAYLOAD_BYTES } from "@/lib/validation/reportSchema";
+import { buildRealisticAcademicReport } from "./fixtures/sampleReports";
+
+function submit(body: string, headers?: HeadersInit) {
+  return POST(new Request("http://localhost/api/pdf/generate", {
+    method: "POST", body, headers,
+  }));
+}
+
+describe("PDF generation endpoint", () => {
+  it("returns a downloadable PDF and matching page count for a realistic report", async () => {
+    const response = await submit(JSON.stringify(buildRealisticAcademicReport({ includeLogo: true })));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("content-disposition")).toMatch(/^inline; filename=".+\.pdf"$/);
+    const pdf = await PDFDocument.load(await response.arrayBuffer());
+    expect(pdf.getPageCount()).toBeGreaterThan(5);
+    expect(response.headers.get("x-page-count")).toBe(String(pdf.getPageCount()));
+  });
+
+  it("rejects malformed, invalid, and oversized requests", async () => {
+    expect((await submit("{")).status).toBe(400);
+    expect((await submit("{}")).status).toBe(400);
+    expect((await submit("{}", { "content-length": String(MAX_REPORT_PAYLOAD_BYTES + 1) })).status).toBe(413);
+    expect((await submit(" ".repeat(MAX_REPORT_PAYLOAD_BYTES + 1))).status).toBe(413);
+  });
+});
