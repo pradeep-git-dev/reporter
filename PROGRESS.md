@@ -25,3 +25,11 @@
 - Added page jumps, first and last controls, zoom, fit-to-page, and page retention on PDF regeneration.
 - Verified the production workflow in Chrome with a 20-page academic report containing four chapters and tables. Inspected the generated PDF for the requested margins, Roman numbering, TOC labels, edited acknowledgment, scoped running text, dashed borders, and logo removal. The download matched the preview response byte for byte.
 - Lint, TypeScript, all 21 automated tests, and the Turbopack production build passed.
+
+## Student workflow simplification
+
+- Added step navigation, a secondary draft menu, a compact report page list, and one active template or chapter editor at a time.
+- Rendered the four cover picker thumbnails from the PDF engine. Custom cover text keeps the selected design, and academic details can be inserted from the editor toolbar.
+- Kept common formatting options visible and moved detailed settings into collapsible groups. The PDF preview can be hidden without losing its page position.
+- Verified the full workflow in Chrome at 1440 px and 390 px, including tab switching, refresh, TOC exclusion, and byte-for-byte matching nine-page downloads.
+- Lint, TypeScript, all 25 tests, and the production build passed.

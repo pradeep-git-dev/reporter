@@ -1,8 +1,10 @@
 import { useState } from "react";
+import Image from "next/image";
+import { LogoField } from "./logo-field";
 import { defaultTemplateContent, templateParagraphs } from "@/lib/pdf/template-content";
 import { numberedHeadingCount } from "@/lib/pdf/heading-labels";
 import { alignments, bodyAlignments, Check, Choice, fonts, Group, NumberField } from "./format-fields";
-import type { ChapterItem, FormattingSettings, ReportPage } from "@/types/report";
+import type { AcademicDetails, ChapterItem, CoverVariant, FormattingSettings, ReportPage } from "@/types/report";
 import { RichEditor } from "./rich-editor";
 import { createDefaultReportConfig } from "@/presets";
 
@@ -36,49 +38,117 @@ function TemplateStyleFields({ style, format, coverLayout, hasBody, onChange }: 
   );
 }
 
-export function Templates({ pages, format, onChange }: {
+export function PageFormatting({ page, format, onChange }: {
+  page: ReportPage;
+  format: FormattingSettings;
+  onChange: (changes: Partial<ReportPage>) => void;
+}) {
+  const coverLayout = page.type === "cover" || page.type === "title";
+  return (
+    <>
+      <label>Page title<input value={page.title} maxLength={160} onChange={(event) => onChange({ title: event.target.value })} /></label>
+      <TemplateStyleFields
+        style={page.style ?? {}}
+        format={format}
+        coverLayout={coverLayout}
+        hasBody={page.type in templateParagraphs && (!coverLayout || Boolean(page.content))}
+        onChange={(style) => onChange({ style })}
+      />
+    </>
+  );
+}
+
+export function ReportPageSettings({ pages, format, onChange }: {
   pages: ReportPage[];
   format: FormattingSettings;
   onChange: (pages: ReportPage[]) => void;
 }) {
-  const [resetKeys, setResetKeys] = useState<Record<string, number>>({});
+  const [pageId, setPageId] = useState(pages[0]?.id);
+  const page = pages.find((item) => item.id === pageId) ?? pages[0];
+  if (!page) return <p>No report pages have been added.</p>;
+  return (
+    <>
+      <Choice label="Page to format" value={page.id} options={pages.map((item) => [item.id, item.title])} onChange={setPageId} />
+      <PageFormatting key={page.id} page={page} format={format} onChange={(changes) => {
+        onChange(pages.map((item) => item.id === page.id ? { ...item, ...changes } : item));
+      }} />
+    </>
+  );
+}
+
+const covers: { id: CoverVariant; label: string }[] = [
+  { id: "classic", label: "Classic" },
+  { id: "bordered", label: "Bordered" },
+  { id: "modern", label: "Modern" },
+  { id: "university", label: "University" },
+];
+
+export function Templates({ academic, pages, format, onAcademic, onChange }: {
+  academic: AcademicDetails;
+  pages: ReportPage[];
+  format: FormattingSettings;
+  onAcademic: (changes: Partial<AcademicDetails>) => void;
+  onChange: (pages: ReportPage[]) => void;
+}) {
+  const [selected, setSelected] = useState<string>();
+  const [resetKey, setResetKey] = useState(0);
+  const cover = pages.find((page) => page.type === "cover");
+
   function update(id: string, changes: Partial<ReportPage>) {
     onChange(pages.map((page) => page.id === id ? { ...page, ...changes } : page));
   }
 
   return (
     <>
-      <h2>Report templates</h2>
-      {pages.map((page) => (
-        <fieldset key={page.id}>
-          <legend>{page.title}</legend>
-          <label className="check"><input type="checkbox" checked={page.enabled} onChange={(event) => update(page.id, { enabled: event.target.checked })} /> Include {page.title}</label>
-          {page.enabled && page.type === "cover" && !page.content && (
-            <label>Cover style
-              <select value={page.coverVariant} onChange={(event) => update(page.id, { coverVariant: event.target.value as ReportPage["coverVariant"] })}>
-                <option value="classic">Classic</option><option value="bordered">Bordered</option>
-                <option value="modern">Modern</option><option value="university">University</option>
-              </select>
+      {cover?.enabled && <fieldset className="cover-picker">
+        <legend>Cover design</legend>
+        <div className="cover-options">
+          {covers.map(({ id, label }) => (
+            <label className="cover-option" key={id}>
+              <input type="radio" name="cover-design" checked={(cover.coverVariant ?? "classic") === id} onChange={() => update(cover.id, { coverVariant: id })} />
+              <Image src={`/covers/${id}.png`} alt="" width={369} height={523} sizes="(max-width: 540px) 35vw, 150px" />
+              <span>{label}</span>
             </label>
-          )}
-          {page.enabled && (
-            <Group label={`Customize ${page.title.toLowerCase()}`}>
-              <label>Template title<input value={page.title} maxLength={160} onChange={(event) => update(page.id, { title: event.target.value })} /></label>
-              <TemplateStyleFields format={format} coverLayout={page.type === "cover" || page.type === "title"} hasBody={page.type in templateParagraphs && (Boolean(page.content) || (page.type !== "cover" && page.type !== "title"))} style={page.style ?? {}} onChange={(style) => update(page.id, { style })} />
-              {page.type in templateParagraphs && <>
-                {page.type !== "cover" && page.type !== "title" && <Check label="Use only the heading and edited content" value={page.replaceLayout ?? false} onChange={(replaceLayout) => update(page.id, { replaceLayout })} />}
-                <p>Use {"{{studentName}}, {{rollNumber}}, {{students}}, {{projectTitle}}, {{guideName}}, {{collegeName}}"} to insert report details.</p>
-                {(page.type === "cover" || page.type === "title") && <p>Editing the text creates a custom layout. Reset the template to restore its built-in layout.</p>}
-                <RichEditor key={resetKeys[page.id] ?? 0} content={page.content ?? defaultTemplateContent(page.type)} onChange={(content) => update(page.id, { content })} />
-              </>}
-              <button type="button" onClick={() => {
-                update(page.id, { title: defaults[page.id]?.title ?? page.title, content: undefined, style: undefined, replaceLayout: undefined, coverVariant: defaults[page.id]?.coverVariant });
-                setResetKeys((keys) => ({ ...keys, [page.id]: (keys[page.id] ?? 0) + 1 }));
-              }}>Reset template to default</button>
-            </Group>
-          )}
-        </fieldset>
-      ))}
+          ))}
+        </div>
+        <Group label="College logo (optional)"><LogoField academic={academic} onChange={onAcademic} /></Group>
+      </fieldset>}
+      <ul className="report-page-list">
+        {pages.map((page) => {
+          const editable = page.type in templateParagraphs;
+          const open = selected === page.id;
+          return (
+            <li key={page.id}>
+              <div className="report-page-row">
+                <label className="check">
+                  <input type="checkbox" aria-label={`Include ${page.title}`} checked={page.enabled} onChange={(event) => update(page.id, { enabled: event.target.checked })} />
+                  {page.title}
+                </label>
+                {!editable && <span className="meta-text">Automatic</span>}
+                {editable && <button type="button" className="quiet-button" aria-expanded={open}
+                  aria-controls={`edit-${page.id}`} aria-label={`${open ? "Close" : "Edit"} ${page.title}`}
+                  onClick={() => setSelected(open ? undefined : page.id)}>{open ? "Close" : "Edit"}</button>}
+              </div>
+              {open && editable && (
+                <section className="page-edit" id={`edit-${page.id}`} aria-label={`Edit ${page.title}`}>
+                  <RichEditor key={`${page.id}-${resetKey}`} academicFields content={page.content ?? defaultTemplateContent(page.type)}
+                    onChange={(content) => update(page.id, { content })} />
+                  <Group label="Advanced settings">
+                    <PageFormatting page={page} format={format} onChange={(changes) => update(page.id, changes)} />
+                    {page.type !== "cover" && page.type !== "title" && <Check label="Show only the heading and edited text"
+                      value={page.replaceLayout ?? false} onChange={(replaceLayout) => update(page.id, { replaceLayout })} />}
+                    <button type="button" className="quiet-button" onClick={() => {
+                      if (!window.confirm("Restore this page’s default text and formatting?")) return;
+                      update(page.id, { title: defaults[page.id]?.title ?? page.title, content: undefined, style: undefined, replaceLayout: undefined, coverVariant: defaults[page.id]?.coverVariant });
+                      setResetKey((key) => key + 1);
+                    }}>Restore default page</button>
+                  </Group>
+                </section>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }
@@ -88,36 +158,48 @@ export function Chapters({ chapters, format, onChange }: {
   chapters: ChapterItem[];
   onChange: (chapters: ChapterItem[]) => void;
 }) {
-  function update(id: string, changes: Partial<ChapterItem>) {
-    onChange(chapters.map((chapter) => chapter.id === id ? { ...chapter, ...changes } : chapter));
+  const [selection, setSelection] = useState(chapters[0]?.id);
+  const index = Math.max(0, chapters.findIndex((chapter) => chapter.id === selection));
+  const chapter = chapters[index];
+
+  function update(changes: Partial<ChapterItem>) {
+    onChange(chapters.map((item) => item.id === chapter.id ? { ...item, ...changes } : item));
   }
 
-  function move(index: number, offset: number) {
+  function move(offset: number) {
     const reordered = [...chapters];
     [reordered[index], reordered[index + offset]] = [reordered[index + offset], reordered[index]];
+    setSelection(chapter.id);
     onChange(reordered);
   }
 
   return (
     <>
-      <h2>Chapters</h2>
-      {chapters.map((chapter, index) => (
-        <fieldset key={chapter.id}>
-          <legend>Chapter {index + 1}</legend>
-          <label>Chapter title
-            <input maxLength={200} value={chapter.title} onChange={(event) => update(chapter.id, { title: event.target.value })} />
-          </label>
-          <RichEditor heading={{ format, chapter: index + 1, offset: chapters.slice(0, index).reduce((total, item) => total + numberedHeadingCount(item.content, format), 0) }} content={chapter.content} onChange={(content) => update(chapter.id, { content })} />
-          <div className="toolbar">
-            <button type="button" disabled={index === 0} onClick={() => move(index, -1)}>Move up</button>
-            <button type="button" disabled={index === chapters.length - 1} onClick={() => move(index, 1)}>Move down</button>
-            <button type="button" onClick={() => onChange(chapters.filter((item) => item.id !== chapter.id))}>Remove chapter</button>
+      <div className="chapter-switch">
+        {chapter && <Choice label="Editing chapter" value={chapter.id} options={chapters.map((item, position) => [item.id, `${position + 1}. ${item.title || "Untitled"}`])} onChange={setSelection} />}
+        <button type="button" disabled={chapters.length >= 30} onClick={() => {
+          const id = crypto.randomUUID();
+          onChange([...chapters, { id, title: "New chapter", content: { type: "doc", content: [] } }]);
+          setSelection(id);
+        }}>Add chapter</button>
+      </div>
+      {chapter && <section aria-label={`Chapter ${index + 1}`}>
+        <label>Chapter title<input maxLength={200} value={chapter.title} onChange={(event) => update({ title: event.target.value })} /></label>
+        <RichEditor key={chapter.id} heading={{ format, chapter: index + 1, offset: chapters.slice(0, index).reduce((total, item) => total + numberedHeadingCount(item.content, format), 0) }}
+          content={chapter.content} onChange={(content) => update({ content })} />
+        <details className="action-menu">
+          <summary>Chapter options</summary>
+          <div className="menu-content">
+            <button type="button" disabled={index === 0} onClick={() => move(-1)}>Move up</button>
+            <button type="button" disabled={index === chapters.length - 1} onClick={() => move(1)}>Move down</button>
+            <button type="button" onClick={() => {
+              if (!window.confirm(`Remove “${chapter.title}” from this report?`)) return;
+              setSelection((chapters[index + 1] ?? chapters[index - 1])?.id);
+              onChange(chapters.filter((item) => item.id !== chapter.id));
+            }}>Remove chapter</button>
           </div>
-        </fieldset>
-      ))}
-      <button type="button" disabled={chapters.length >= 30} onClick={() => onChange([
-        ...chapters, { id: crypto.randomUUID(), title: "New chapter", content: { type: "doc", content: [] } },
-      ])}>Add chapter</button>
+        </details>
+      </section>}
     </>
   );
 }

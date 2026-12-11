@@ -7,7 +7,7 @@ import type { ReportConfig } from "@/types/report";
 import { AcademicFields } from "./academic-fields";
 import { FormatFields } from "./format-fields";
 import { PdfPreview } from "./pdf-preview";
-import { Chapters, Templates } from "./report-sections";
+import { Chapters, ReportPageSettings, Templates } from "./report-sections";
 
 const sections = ["Details", "Templates", "Chapters", "Formatting"] as const;
 
@@ -23,9 +23,14 @@ export function Builder() {
   const [section, setSection] = useState<(typeof sections)[number]>("Details");
   const [draftStatus, setDraftStatus] = useState("Opening local draft…");
   const [previewPage, setPreviewPage] = useState(1);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const showPreviewButton = useRef<HTMLButtonElement>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const stepIndex = sections.indexOf(section);
   const store = useRef<IDBDatabase>(null);
   const latest = useRef<ReportConfig>(null);
   const [draftKey, setDraftKey] = useState(0);
@@ -64,6 +69,12 @@ export function Builder() {
     };
   }, []);
 
+  useEffect(() => {
+    if (previewOpen && window.matchMedia("(max-width: 930px)").matches) {
+      previewHeading.current?.focus();
+    }
+  }, [previewOpen, preview?.version]);
+
   function update(changes: Partial<ReportConfig> | ((current: ReportConfig) => Partial<ReportConfig>)) {
     if (!latest.current) return;
     const next = { ...latest.current, ...(typeof changes === "function" ? changes(latest.current) : changes) };
@@ -83,6 +94,7 @@ export function Builder() {
     setDraftKey((key) => key + 1);
     setPreviewPage(1);
     setPreview(undefined);
+    setPreviewOpen(false);
     setSection("Details");
     setError("");
   }
@@ -106,6 +118,7 @@ export function Builder() {
       }
       const bytes = await response.arrayBuffer();
       const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "report.pdf";
+      setPreviewOpen(true);
       setPreview((previous) => ({ bytes, filename, snapshot: report, version: (previous?.version ?? 0) + 1 }));
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "PDF generation failed.");
@@ -115,36 +128,73 @@ export function Builder() {
     }
   }
 
+  function goToStep(index: number) {
+    setSection(sections[index]);
+    requestAnimationFrame(() => stepHeading.current?.focus());
+  }
+
+  const stale = Boolean(preview && preview.snapshot !== report);
+  const splitView = Boolean(preview && previewOpen);
+
   return (
     <main className="builder">
       <div className="builder-intro">
-        <div><h1>Report builder</h1><p role="status">{draftStatus}</p></div>
-        <div className="toolbar"><button type="button" onClick={resetDraft} disabled={!report || busy}>Reset draft</button>
-        <button className="button" type="button" onClick={generate} disabled={!report || busy}>{busy ? "Generating…" : "Generate preview"}</button></div>
+        <div className="builder-title">
+          <h1>Report builder</h1>
+          <p className="save-status" role="status">{draftStatus}</p>
+        </div>
+        <div className="toolbar builder-actions">
+          {preview && !previewOpen && <button ref={showPreviewButton} type="button" aria-expanded="false" aria-controls="report-preview" onClick={() => setPreviewOpen(true)}>
+            Show preview
+          </button>}
+          <button className="button" type="button" onClick={generate} disabled={!report || busy}>
+            {busy ? "Generating…" : stale ? "Update PDF" : "Generate PDF"}
+          </button>
+          {report && <details className="action-menu">
+            <summary>Draft options</summary>
+            <div className="menu-content">
+              <button type="button" disabled={busy} onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                resetDraft();
+              }}>Reset draft</button>
+            </div>
+          </details>}
+        </div>
       </div>
       {error && <p role="alert" className="notice">{error}</p>}
+      {stale && <p className="notice">Your PDF is out of date. Update it to include your edits.</p>}
       {report && (
-        <div className="workspace">
+        <div className={`workspace${splitView ? " workspace-preview" : ""}`}>
           <div className="edit-panel">
-            <nav className="tabs" aria-label="Report sections">
-              {sections.map((label) => <button key={label} type="button" aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}
+            <nav className="tabs" aria-label="Report steps">
+              {sections.map((label, index) => (
+                <button key={label} type="button" aria-current={section === label ? "step" : undefined} onClick={() => goToStep(index)}>{label}</button>
+              ))}
             </nav>
-            <section className="panel" key={draftKey}>
+            <section className="panel step-panel" key={draftKey} aria-labelledby="step-heading">
+              <h2 id="step-heading" tabIndex={-1} ref={stepHeading}>{section === "Details" ? "Academic details" : section === "Templates" ? "Report pages" : section}</h2>
               {section === "Details" && <AcademicFields academic={report.academic} onChange={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} />}
-              {section === "Templates" && <Templates pages={report.pages} format={report.formatting} onChange={(pages) => update({ pages })} />}
+              {section === "Templates" && <Templates academic={report.academic} pages={report.pages} format={report.formatting} onAcademic={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} onChange={(pages) => update({ pages })} />}
               {section === "Chapters" && <Chapters chapters={report.chapters} format={report.formatting} onChange={(chapters) => update({ chapters })} />}
-              {section === "Formatting" && <FormatFields academic={report.academic} pages={report.pages} chapters={report.chapters} onAcademic={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} format={report.formatting} numbering={report.numbering} onFormat={(formatting) => update({ formatting })} onNumbering={(numbering) => update({ numbering })} />}
+              {section === "Formatting" && <FormatFields pages={report.pages} chapters={report.chapters} pageSettings={<ReportPageSettings pages={report.pages} format={report.formatting} onChange={(pages) => update({ pages })} />} format={report.formatting} numbering={report.numbering} onFormat={(formatting) => update({ formatting })} onNumbering={(numbering) => update({ numbering })} />}
+              <div className="step-actions">
+                {stepIndex > 0 && <button type="button" onClick={() => goToStep(stepIndex - 1)}>Back</button>}
+                {stepIndex < sections.length - 1 && <button type="button" className="button" onClick={() => goToStep(stepIndex + 1)}>Continue</button>}
+              </div>
             </section>
           </div>
-          <section className="panel preview-panel" aria-label="PDF preview">
-            <h2>PDF preview</h2>
-            {preview ? (
-              <>
-                {preview.snapshot !== report && <p className="notice">This PDF is from an earlier draft. Generate a new preview to include your edits.</p>}
-                <PdfPreview key={preview.version} bytes={preview.bytes} filename={preview.filename} initialPage={previewPage} onPageChange={setPreviewPage} />
-              </>
-            ) : <div className="preview-empty">Generate a preview to review your report page by page.</div>}
-          </section>
+          {preview && (
+            <section className="panel preview-panel" id="report-preview" aria-label="PDF preview" hidden={!previewOpen}>
+              <div className="preview-title">
+                <h2 tabIndex={-1} ref={previewHeading}>PDF preview</h2>
+                <button type="button" className="quiet-button" onClick={() => {
+                  setPreviewOpen(false);
+                  requestAnimationFrame(() => showPreviewButton.current?.focus());
+                }}>Hide preview</button>
+              </div>
+              <PdfPreview key={preview.version} bytes={preview.bytes} filename={preview.filename} initialPage={previewPage} onPageChange={setPreviewPage} />
+            </section>
+          )}
         </div>
       )}
     </main>

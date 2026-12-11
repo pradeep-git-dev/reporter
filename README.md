@@ -5,11 +5,11 @@ Reporter builds academic project reports and seminars. Enter your academic detai
 ## Build a report
 
 1. Open `/builder` and replace the sample academic details and team members with your own.
-2. Choose the report pages and cover style. Edit preliminary sections and chapters with TipTap. Template text can insert report details with tokens such as `{{projectTitle}}` and `{{guideName}}`. Reset a template to restore its built-in content and styling.
-3. Use **Formatting** to adjust margins in inches, centimetres, or millimetres, configure preliminary and main page numbering, and set headers, footers, borders, and heading styles. Choose a table, list, or dotted-leader TOC. The lists of figures and tables are optional and start disabled for new reports. An optional PNG, JPEG, or WebP logo keeps its aspect ratio.
-4. Generate a preview, jump to any page, and zoom or fit the page before choosing **Download PDF**. Regenerating updates the TOC and page labels and keeps the current preview page when possible.
+2. Choose a cover from the four PDF thumbnails and check the pages to include. Use **Edit** to customize a page, and **Insert report detail** in the editor to add information such as the project title or guide name. Changing the cover design keeps your edits.
+3. Write in **Chapters**, then keep the default formatting or adjust the preset, font, spacing, page numbers, and border. **Advanced settings** contains margins, pagination, headers and footers, heading styles, TOC options, and individual page formatting. An optional PNG, JPEG, or WebP logo keeps its aspect ratio.
+4. Choose **Generate PDF**, inspect the preview, then choose **Download PDF**. Hide the preview to return to full-width editing. Regenerate after edits to refresh the pages and TOC.
 
-Reporter saves edits to IndexedDB and restores the latest draft on the same browser profile and site. Wait for **All changes saved** before closing the tab. **Reset draft** replaces the draft with the sample report after confirmation. Generating a PDF sends the current report to the same-origin server for rendering. The server returns the PDF directly without storing the draft.
+Reporter saves edits to IndexedDB and restores the latest draft on the same browser profile and site. Wait for **All changes saved** before closing the tab. **Reset draft** under **Draft options** replaces the draft with the sample report after confirmation. Generating a PDF sends the current report to the same-origin server for rendering. The server returns the PDF directly without storing the draft.
 
 ## Technology stack
 

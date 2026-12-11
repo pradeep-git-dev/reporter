@@ -1,13 +1,13 @@
 "use client";
 
-import { Extension, Node } from "@tiptap/core";
+import { Extension, Node, type JSONContent } from "@tiptap/core";
 import { TableKit } from "@tiptap/extension-table";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { headingLabeler, headingLevel } from "@/lib/pdf/heading-labels";
-import type { FormattingSettings, TipTapDoc } from "@/types/report";
+import type { FormattingSettings, TipTapDoc, TipTapNode } from "@/types/report";
 
 const PageBreak = Node.create({
   name: "pageBreak",
@@ -15,6 +15,63 @@ const PageBreak = Node.create({
   atom: true,
   parseHTML: () => [{ tag: "div[data-page-break]" }],
   renderHTML: () => ["div", { "data-page-break": "" }, "Page break"],
+});
+
+const academicLabels: Record<string, string> = {
+  projectTitle: "Project title", collegeName: "College name", university: "University",
+  department: "Department", degree: "Degree", specialization: "Specialization",
+  academicYear: "Academic year", reportType: "Report type", students: "All students",
+  studentName: "First student name", rollNumber: "First student roll number",
+  teamName: "Team name", guideName: "Guide name", hodName: "Department head",
+  principalName: "Principal name", submissionDate: "Submission date", place: "Place",
+};
+
+const AcademicField = Node.create({
+  name: "academicField",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ field: { parseHTML: (element) => element.getAttribute("data-academic-field") } }),
+  parseHTML: () => [{ tag: "span[data-academic-field]" }],
+  renderHTML: ({ node }) => ["span", { "data-academic-field": node.attrs.field, class: "academic-token" }, academicLabels[node.attrs.field] ?? node.attrs.field],
+  renderText: ({ node }) => `{{${node.attrs.field}}}`,
+});
+
+function showAcademicFields(node: JSONContent): JSONContent {
+  const content = node.content?.flatMap((child) => {
+    if (child.type !== "text" || !child.text) return [showAcademicFields(child)];
+    return child.text.split(/(\{\{\w+\}\})/).filter(Boolean).map((text) => {
+      const key = text.slice(2, -2);
+      return text.startsWith("{{") && Object.hasOwn(academicLabels, key)
+        ? { type: "academicField", attrs: { field: key }, marks: child.marks }
+        : { ...child, text };
+    });
+  });
+  return { ...node, content };
+}
+
+function storeAcademicFields(node: TipTapNode): TipTapNode {
+  if (node.type === "academicField") {
+    return { type: "text", text: `{{${node.attrs?.field}}}`, marks: node.marks };
+  }
+  return { ...node, content: node.content?.map(storeAcademicFields) };
+}
+
+const TextAlignment = Extension.create({
+  name: "reportTextAlignment",
+  addGlobalAttributes() {
+    return [{
+      types: ["paragraph", "heading"],
+      attributes: {
+        textAlign: {
+          default: null,
+          parseHTML: (element) => ["left", "center", "right", "justify"].includes(element.style.textAlign)
+            ? element.style.textAlign : null,
+          renderHTML: (attrs) => attrs.textAlign ? { style: `text-align: ${attrs.textAlign}` } : {},
+        },
+      },
+    }];
+  },
 });
 
 interface HeadingOptions {
@@ -53,42 +110,93 @@ function HeadingNumbers(heading: HeadingOptions) {
   });
 }
 
-export function RichEditor({ content, heading, onChange }: {
+export function RichEditor({ content, heading, academicFields, onChange }: {
   content?: TipTapDoc;
   heading?: HeadingOptions;
+  academicFields?: boolean;
   onChange: (content: TipTapDoc) => void;
 }) {
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TableKit, PageBreak, ...(heading ? [HeadingNumbers(heading)] : [])],
-    content,
+    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TableKit, PageBreak, TextAlignment, ...(academicFields ? [AcademicField] : []), ...(heading ? [HeadingNumbers(heading)] : [])],
+    content: academicFields && content ? showAcademicFields(content) : content,
     editorProps: { attributes: { "aria-label": "Report content", role: "textbox", "aria-multiline": "true" } },
     onUpdate: ({ editor }) => {
-      const json = editor.getJSON();
+      const json = academicFields ? storeAcademicFields(editor.getJSON()) : editor.getJSON();
       onChange({ type: "doc", content: json.content ?? [] });
     },
   }, [heading?.format, heading?.chapter, heading?.offset]);
 
   if (!editor) return null;
 
-  const actions = [
-    ["Bold", () => editor.chain().focus().toggleBold().run()],
-    ["Italic", () => editor.chain().focus().toggleItalic().run()],
-    ["Heading", () => editor.chain().focus().toggleHeading({ level: 2 }).run()],
-    ["Subheading", () => editor.chain().focus().toggleHeading({ level: 3 }).run()],
-    ["Level 4", () => editor.chain().focus().toggleHeading({ level: 4 }).run()],
-    ["Bullets", () => editor.chain().focus().toggleBulletList().run()],
-    ["Table", () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()],
-    ["Add table row", () => editor.chain().focus().addRowAfter().run()],
-    ["Delete table", () => editor.chain().focus().deleteTable().run()],
-    ["Page break", () => editor.chain().focus().insertContent([{ type: "pageBreak" }, { type: "paragraph" }]).run()],
+  function align(value: string) {
+    editor?.chain().focus().command(({ tr }) => {
+      const { from, to } = tr.selection;
+      tr.doc.nodesBetween(from, to, (node, position) => {
+        if (node.type.name === "paragraph" || node.type.name === "heading") {
+          tr.setNodeMarkup(position, undefined, { ...node.attrs, textAlign: value || null });
+        }
+      });
+      return true;
+    }).run();
+  }
+
+  const inline = [
+    ["Bold", "B", () => editor.chain().focus().toggleBold().run()],
+    ["Italic", "I", () => editor.chain().focus().toggleItalic().run()],
+    ["Underline", "U", () => editor.chain().focus().toggleUnderline().run()],
+  ] as const;
+  const menus = [
+    ["Headings", [
+      ["Body text", () => editor.chain().focus().setParagraph().run()],
+      ["Section heading", () => editor.chain().focus().toggleHeading({ level: 2 }).run()],
+      ["Subheading", () => editor.chain().focus().toggleHeading({ level: 3 }).run()],
+      ["Small heading", () => editor.chain().focus().toggleHeading({ level: 4 }).run()],
+    ]],
+    ["Lists", [
+      ["Bulleted list", () => editor.chain().focus().toggleBulletList().run()],
+      ["Numbered list", () => editor.chain().focus().toggleOrderedList().run()],
+    ]],
+    ["Table", [
+      ["Insert table", () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()],
+      ["Add table row", () => editor.chain().focus().addRowAfter().run()],
+      ["Delete table", () => editor.chain().focus().deleteTable().run()],
+    ]],
+    ["Align", [
+      ["Left", () => align("left")], ["Centre", () => align("center")],
+      ["Right", () => align("right")], ["Justify", () => align("justify")],
+      ["Report default", () => align("")],
+    ]],
+    ["More", [
+      ["Page break", () => editor.chain().focus().insertContent([{ type: "pageBreak" }, { type: "paragraph" }]).run()],
+    ]],
+    ...(academicFields ? [["Insert report detail", Object.entries(academicLabels).map(([field, label]) =>
+      [label, () => editor.chain().focus().insertContent({ type: "academicField", attrs: { field } }).run()] as const)] as const] : []),
   ] as const;
 
   return (
     <div className="editor">
       <div className="toolbar" role="group" aria-label="Text formatting">
-        {actions.map(([label, action]) => (
-          <button type="button" key={label} onClick={action}>{label}</button>
+        {inline.map(([label, text, action]) => (
+          <button type="button" key={label} className={`format-${label.toLowerCase()}`} aria-label={label} title={label} onClick={action}>{text}</button>
+        ))}
+        {menus.map(([label, items]) => (
+          <details key={label} className="action-menu editor-menu" onToggle={(event) => {
+            const menu = event.currentTarget;
+            if (menu.open) menu.parentElement?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((other) => {
+              if (other !== menu) other.open = false;
+            });
+          }}>
+            <summary>{label}</summary>
+            <div className="menu-content">
+              {items.map(([name, action]) => (
+                <button type="button" key={name} onClick={(event) => {
+                  event.currentTarget.closest("details")?.removeAttribute("open");
+                  action();
+                }}>{name}</button>
+              ))}
+            </div>
+          </details>
         ))}
       </div>
       <EditorContent editor={editor} />

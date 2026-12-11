@@ -23,7 +23,6 @@ export function AcademicFields({ academic, onChange }: {
 }) {
   return (
     <>
-      <h2>Academic details</h2>
       <div className="fields">
         {fields.map(([key, label, maxLength]) => (
           <label key={key}>{label}

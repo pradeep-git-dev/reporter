@@ -14,7 +14,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <header className="site-header">
           <nav className="site-nav" aria-label="Main navigation">
             <Link href="/" className="brand"><span aria-hidden="true">R</span> Reporter</Link>
-            <Link href="/builder" className="button secondary">Open builder</Link>
           </nav>
         </header>
         {children}
