@@ -26,6 +26,8 @@ export function Builder() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const store = useRef<IDBDatabase>(null);
+  const latest = useRef<ReportConfig>(null);
+  const [draftKey, setDraftKey] = useState(0);
   const pending = useRef<AbortController>(null);
 
   useEffect(() => {
@@ -40,13 +42,15 @@ export function Builder() {
         store.current = db;
         const saved = await readDraft(db);
         if (disposed) return;
-        setReport(saved ?? createDefaultReportConfig());
+        latest.current = saved ?? createDefaultReportConfig();
+        setReport(latest.current);
         setDraftStatus(saved ? "Draft restored" : "Sample report ready");
       } catch {
         if (disposed) return;
         store.current?.close();
         store.current = null;
-        setReport(createDefaultReportConfig());
+        latest.current = createDefaultReportConfig();
+        setReport(latest.current);
         setDraftStatus("Local storage unavailable");
       }
     }
@@ -60,15 +64,25 @@ export function Builder() {
   }, []);
 
   function update(changes: Partial<ReportConfig>) {
-    if (!report) return;
-    const next = { ...report, ...changes };
+    if (!latest.current) return;
+    const next = { ...latest.current, ...changes };
+    latest.current = next;
     setReport(next);
     if (!store.current) return;
-    setDraftStatus("Saving draft…");
+    setDraftStatus("Saving…");
     void saveDraft(store.current, next).then(
-      () => setDraftStatus("Draft saved in this browser"),
-      () => setDraftStatus("Draft could not be saved"),
+      () => { if (latest.current === next) setDraftStatus("All changes saved"); },
+      () => { if (latest.current === next) setDraftStatus("Draft could not be saved"); },
     );
+  }
+
+  function resetDraft() {
+    if (!window.confirm("Reset this draft to the sample report? Your edits will be replaced.")) return;
+    update(createDefaultReportConfig());
+    setDraftKey((key) => key + 1);
+    setPreview(undefined);
+    setSection("Details");
+    setError("");
   }
 
   async function generate() {
@@ -103,7 +117,8 @@ export function Builder() {
     <main className="builder">
       <div className="builder-intro">
         <div><h1>Report builder</h1><p role="status">{draftStatus}</p></div>
-        <button className="button" type="button" onClick={generate} disabled={!report || busy}>{busy ? "Generating…" : "Generate preview"}</button>
+        <div className="toolbar"><button type="button" onClick={resetDraft} disabled={!report || busy}>Reset draft</button>
+        <button className="button" type="button" onClick={generate} disabled={!report || busy}>{busy ? "Generating…" : "Generate preview"}</button></div>
       </div>
       {error && <p role="alert" className="notice">{error}</p>}
       {report && (
@@ -112,7 +127,7 @@ export function Builder() {
             <nav className="tabs" aria-label="Report sections">
               {sections.map((label) => <button key={label} type="button" aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}
             </nav>
-            <section className="panel">
+            <section className="panel" key={draftKey}>
               {section === "Details" && <AcademicFields academic={report.academic} onChange={(academic) => update({ academic: { ...report.academic, ...academic } })} />}
               {section === "Templates" && <Templates pages={report.pages} onChange={(pages) => update({ pages })} />}
               {section === "Chapters" && <Chapters chapters={report.chapters} onChange={(chapters) => update({ chapters })} />}

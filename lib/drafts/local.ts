@@ -1,5 +1,10 @@
 import type { ReportConfig } from "@/types/report";
 
+interface StoredDraft {
+  version: 1;
+  report: ReportConfig;
+}
+
 export function openDraftStore(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("reporter", 1);
@@ -12,16 +17,19 @@ export function openDraftStore(): Promise<IDBDatabase> {
 export function readDraft(db: IDBDatabase): Promise<ReportConfig | undefined> {
   return new Promise((resolve, reject) => {
     const request = db.transaction("drafts").objectStore("drafts").get("current");
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const draft = request.result as StoredDraft | ReportConfig | undefined;
+      resolve(draft && "version" in draft ? draft.report : draft);
+    };
     request.onerror = () => reject(request.error);
   });
 }
 
 export function saveDraft(db: IDBDatabase, report: ReportConfig): Promise<void> {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction("drafts", "readwrite");
+    const transaction = db.transaction("drafts", "readwrite", { durability: "strict" });
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error);
-    transaction.objectStore("drafts").put(report, "current");
+    transaction.objectStore("drafts").put({ version: 1, report } satisfies StoredDraft, "current");
   });
 }
