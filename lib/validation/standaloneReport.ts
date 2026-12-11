@@ -1,3 +1,4 @@
+import { coverField, coverSections } from "@/presets/cover-templates";
 import { z } from "zod";
 import { templateParagraphs } from "@/lib/pdf/template-content";
 import type { AcademicDetails, ReportConfig, ReportPage } from "@/types/report";
@@ -55,6 +56,24 @@ export function prepareStandalone(report: ReportConfig): ReportConfig {
 
   const pages = report.pages.map((page) => page.enabled ? defaultStandalonePage(page, academic) : page);
   for (const page of pages.filter((item) => item.enabled)) {
+    if (page.type === "cover" && page.coverTemplate) {
+      const sections = page.coverSections ?? coverSections(page.coverTemplate, academic);
+      const missing = new Set<string>();
+      for (const section of sections) {
+        if (!section.enabled) continue;
+        if (!page.coverSections && section.id === "students" && !academic.students.length) missing.add("student name and roll number");
+        for (const item of section.elements) {
+          if (!item.field || item.text !== undefined || item.rich || coverField(item.field, academic)) continue;
+          const requiredLabel = fieldLabels[item.field as keyof typeof fieldLabels];
+          if (item.field === "projectTitle" || item.field === "organization" ||
+              item.field.startsWith("student:") || item.field.startsWith("roll:")) {
+            missing.add(requiredLabel ?? item.label.toLowerCase());
+          }
+        }
+      }
+      if (missing.size) throw new StandaloneDetailsError(`Enter ${[...missing].join(", ")} for ${page.title}, or edit the cover section.`);
+      continue;
+    }
     const required = new Set<keyof typeof fieldLabels>();
     const defaultCover = !page.content && (page.type === "cover" || page.type === "title");
     const text = defaultCover ? "" : JSON.stringify(page.content ?? templateParagraphs[page.type] ?? []);

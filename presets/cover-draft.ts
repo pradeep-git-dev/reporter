@@ -1,5 +1,5 @@
 import { coverSections, defaultCoverTemplate } from "./cover-templates";
-import type { AcademicDetails, CoverSection, CoverTemplateId, ReportKind, ReportPage } from "@/types/report";
+import type { AcademicDetails, CoverSection, CoverTemplateId, ReportConfig, ReportKind, ReportPage } from "@/types/report";
 
 export function editableCover(page: ReportPage, kind: ReportKind, academic: AcademicDetails) {
   if (page.coverTemplate) return {
@@ -20,6 +20,9 @@ export function editableCover(page: ReportPage, kind: ReportKind, academic: Acad
   const logo = base.find((item) => item.id === "college-logo");
   if (logo?.logo) {
     const pointSize = Math.max(academic.logoWidthPt ?? 0, academic.logoHeightPt ?? 0);
+    if (!page.coverLogoSize && (academic.logoWidthPt || academic.logoHeightPt)) {
+      logo.logo.fit = { width: academic.logoWidthPt ?? 66, height: academic.logoHeightPt ?? 66 };
+    }
     logo.logo.size = page.coverLogoSize ?? (pointSize > 80 ? "large" : pointSize && pointSize < 55 ? "small" : "medium");
     if (page.coverLogoPosition === "top-left") logo.logo.align = "left";
     if (page.coverLogoPosition === "top-right") logo.logo.align = "right";
@@ -69,8 +72,19 @@ export function switchCover(
         style: JSON.stringify(previous.style) === JSON.stringify(defaultItem?.style) ? item.style : previous.style,
       };
     });
-    elements.push(...old.elements.filter((item) => !elements.some((candidate) => candidate.id === item.id)));
-    return { ...section, elements, enabled: old.enabled, spacing: old.spacing, style: old.style, logo: old.logo ?? section.logo };
+    elements.push(...old.elements.filter((item) => {
+      if (elements.some((candidate) => candidate.id === item.id)) return false;
+      const initial = reference?.elements.find((candidate) => candidate.id === item.id);
+      return !initial || Boolean(item.rich) || item.text !== initial.text || JSON.stringify(item.style) !== JSON.stringify(initial.style);
+    }));
+    return {
+      ...section,
+      elements,
+      enabled: old.enabled === reference?.enabled ? section.enabled : old.enabled,
+      spacing: old.spacing,
+      style: old.style,
+      logo: JSON.stringify(old.logo) === JSON.stringify(reference?.logo) ? section.logo : old.logo ?? section.logo,
+    };
   });
   sections.push(...current.sections.filter((section) =>
     !sections.some((nextSection) => section.id === nextSection.id)
@@ -79,4 +93,20 @@ export function switchCover(
       || section.elements.some((item) => item.field && item.text !== undefined)
       || Boolean(section.logo?.image))));
   return { coverTemplate: target, coverSections: sections, content: undefined };
+}
+
+export function migrateReportCover(report: ReportConfig): ReportConfig {
+  const reportKind = report.reportKind ?? "academic";
+  const pages = report.pages.map((page) => {
+    if (page.type !== "cover" || page.coverTemplate) return page;
+    const { id, sections } = editableCover(page, reportKind, report.academic);
+    const wasCustomized = Boolean(page.content || page.style || page.coverLogoSize || page.coverLogoPosition
+      || report.academic.logoHeightPt || report.academic.logoWidthPt);
+    return {
+      ...page, coverTemplate: id,
+      coverSections: wasCustomized ? sections : undefined,
+      content: undefined,
+    };
+  });
+  return { ...report, reportKind, pages };
 }

@@ -110,7 +110,8 @@ const coverSection = z.object({
   id: safeText(140).min(1), label: safeText(120).min(1), enabled: z.boolean(),
   elements: z.array(z.object({
     id: safeText(140).min(1), label: safeText(120).min(1), field: safeText(140).optional(),
-    text: z.string().max(8000).optional(), rich: tipTapDocSchema.optional(), style: coverTextStyle.optional(),
+    text: z.string().max(8000).optional(), rich: tipTapDocSchema.optional(),
+    defaults: coverTextStyle.optional(), style: coverTextStyle.optional(),
   })).max(40),
   style: coverTextStyle.optional(),
   spacing: z.number().min(0).max(120).optional(),
@@ -118,6 +119,7 @@ const coverSection = z.object({
     source: z.enum(["college", "organization"]),
     image: z.string().refine((data) => !data || validateLogoDataUri(data).valid, "Invalid cover logo.").optional(),
     size: coverLogoSize.optional(), align: coverAlignment.optional(),
+    fit: z.object({ width: z.number().min(16).max(144), height: z.number().min(16).max(144) }).optional(),
   }).optional(),
 });
 

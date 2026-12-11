@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { defaultCoverTemplate } from "@/presets/cover-templates";
 import { REPORT_KINDS } from "@/presets/report-kinds";
 import type { ReportKind } from "@/types/report";
 
@@ -12,7 +13,7 @@ export function ReportPicker({ onChoose, onCancel }: {
       <div className="report-kind-options">
         {REPORT_KINDS.map((kind) => (
           <button key={kind.id} type="button" className="report-kind" onClick={() => onChoose(kind.id)}>
-            <Image src={`/report-types/${kind.id}.png`} alt="" width={369} height={523} sizes="(max-width: 530px) 100px, 190px" />
+            <Image src={`/structured-covers/${defaultCoverTemplate(kind.id)}.png`} alt="" width={369} height={523} sizes="(max-width: 530px) 100px, 190px" />
             <span><strong>{kind.name}</strong><span>{kind.description}</span></span>
           </button>
         ))}

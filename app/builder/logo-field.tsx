@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import type { AcademicDetails } from "@/types/report";
 
-export function LogoField({ academic, onChange, compact }: {
+export function LogoField({ academic, onChange, compact, name = "college logo" }: {
   academic: AcademicDetails;
   compact?: boolean;
+  name?: string;
   onChange: (changes: Partial<AcademicDetails>) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -43,10 +44,10 @@ export function LogoField({ academic, onChange, compact }: {
         <button type="button" className="logo-upload" onClick={() => input.current?.click()}>
           {academic.collegeLogo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={academic.collegeLogo} alt="Replace college logo" />
+            <img src={academic.collegeLogo} alt={`Replace ${name}`} />
           ) : "Add logo"}
         </button>
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload college logo" hidden onChange={(event) => {
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" aria-label={`Upload ${name}`} hidden onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (file) void upload(file);

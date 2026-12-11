@@ -1,7 +1,8 @@
+import { migrateReportCover } from "@/presets/cover-draft";
 import type { ReportConfig } from "@/types/report";
 
 interface StoredDraft {
-  version: 1;
+  version: 1 | 2;
   report: ReportConfig;
 }
 
@@ -20,7 +21,7 @@ export function readDraft(db: IDBDatabase): Promise<ReportConfig | undefined> {
     request.onsuccess = () => {
       const draft = request.result as StoredDraft | ReportConfig | undefined;
       const report = draft && "version" in draft ? draft.report : draft;
-      resolve(report && { ...report, reportKind: report.reportKind ?? "academic" });
+      resolve(report && migrateReportCover(report));
     };
     request.onerror = () => reject(request.error);
   });
@@ -31,6 +32,6 @@ export function saveDraft(db: IDBDatabase, report: ReportConfig): Promise<void> 
     const transaction = db.transaction("drafts", "readwrite", { durability: "strict" });
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error);
-    transaction.objectStore("drafts").put({ version: 1, report } satisfies StoredDraft, "current");
+    transaction.objectStore("drafts").put({ version: 2, report } satisfies StoredDraft, "current");
   });
 }

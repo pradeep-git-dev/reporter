@@ -268,6 +268,7 @@ export interface CoverElement {
   field?: string;
   text?: string;
   rich?: TipTapDoc;
+  defaults?: CoverTextStyle;
   style?: CoverTextStyle;
 }
 
@@ -282,6 +283,7 @@ export interface CoverSection {
     source: "college" | "organization";
     image?: string;
     size?: "small" | "medium" | "large";
+    fit?: { width: number; height: number };
     align?: "left" | "center" | "right";
   };
 }

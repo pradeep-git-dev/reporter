@@ -35,7 +35,7 @@ export function renderStructuredCover(
     if (!section.enabled) return [];
     const style = { ...base, ...section.style };
     const lines: Content[] = section.elements.flatMap<Content>((item) => {
-      const itemStyle = { ...style, ...item.style };
+      const itemStyle = { ...base, ...item.defaults, ...section.style, ...item.style };
       if (item.rich) return [{ stack: convertRich(item.rich, itemStyle, innerWidth), ...pdfStyle(itemStyle) }];
       const text = sanitizePlainText(item.text ?? (item.field ? coverField(item.field, report.academic) : ""));
       return text.trim() ? [{ text, wordBreak: wrapLongWord(text), ...pdfStyle(itemStyle) }] : [];
@@ -44,7 +44,7 @@ export function renderStructuredCover(
       const image = section.logo.image ?? (section.logo.source === "college" ? report.academic.collegeLogo : undefined);
       const size = { small: 44, medium: 66, large: 92 }[section.logo.size ?? "medium"];
       if (image) lines.push({
-        image, fit: [Math.min(size, innerWidth / 3), Math.min(size, height * 0.18)],
+        image, fit: [Math.min(section.logo.fit?.width ?? size, innerWidth / 3), Math.min(section.logo.fit?.height ?? size, height * 0.18)],
         alignment: section.logo.align ?? style.align,
       });
     }

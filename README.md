@@ -5,7 +5,7 @@ Reporter builds academic project reports and seminars. Enter your academic detai
 ## Build a report
 
 1. Open `/builder` and choose an academic project, internship, or seminar report. Enter the relevant details. Existing drafts open directly, and **New report** under **Draft options** lets you switch types after confirming.
-2. Choose a cover from the four PDF thumbnails and check the pages to include. Use **Edit** to customize a page, and **Insert report detail** in the editor to add information such as the project title or guide name. Changing the cover design keeps your edits. Edit the Table of Contents in the report page list, or choose which institution details appear on the Bonafide Certificate.
+2. In **Templates**, choose a cover designed for your report type. **Edit Cover Page** lets you reorder sections, hide optional details, add captions, or format individual text. Cover edits stay on the cover. Internship templates can show both college and organization logos. Edited preliminary pages preserve rich typography and their standard signatures.
 3. Write in **Chapters**. Choose table dimensions when inserting a table, and use **Table options** from inside it to change the grid or merge selected cells. Then keep the default formatting or adjust the preset, font, spacing, page numbers, and border. **Advanced settings** contains margins, pagination, headers and footers, heading styles, TOC options, and individual page formatting. An optional PNG, JPEG, or WebP logo keeps its aspect ratio.
 4. Choose **Generate PDF** and inspect the preview. Use **Download options** to save the full report, current page, selected sections, or a range such as `2, 5, 8–10`. Extracted pages retain their printed numbering.
 5. To prepare a cover, certificate, or another section on its own, choose **Generate selected pages** and preview your selection. Reporter checks the details required for those sections.
@@ -47,4 +47,4 @@ npm start
 - Reporter adjusts running text and border placement to fit available margins. Long headers and footers may be shortened.
 - The preview shows the last generated PDF. Generate again after edits to refresh it.
 - Downloads include whole physical pages. When two sections share a page, selecting either includes that page.
-- Covers are limited to one A4 page. If edited cover content exceeds that space, shorten the text, reduce the logo, or use smaller margins.
+- Covers are limited to one A4 page. If edited content exceeds that space, shorten the text or reduce font sizes, logo size, or section spacing. Legacy cover prose is kept as one editable rich-text section.

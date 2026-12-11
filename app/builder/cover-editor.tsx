@@ -116,18 +116,18 @@ export function CoverEditor({ page, academic, kind, onChange }: {
                 {section.id.startsWith("custom-") && <label>Section name<input value={section.label} maxLength={120}
                   onChange={(event) => update(section.id, { label: event.target.value })} /></label>}
                 {logo && <>
-                  <LogoField compact academic={{ ...academic, collegeLogo: (logo.image ?? (logo.source === "college" ? academic.collegeLogo : undefined)) || undefined }}
+                  <LogoField compact name={logo.source === "organization" ? "organization logo" : "college logo"} academic={{ ...academic, collegeLogo: (logo.image ?? (logo.source === "college" ? academic.collegeLogo : undefined)) || undefined }}
                     onChange={({ collegeLogo }) => update(section.id, { logo: { ...logo, image: collegeLogo ?? "" } })} />
                   <div className="fields">
                     <Choice label="Logo size" value={logo.size ?? "medium"} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]}
-                      onChange={(size) => update(section.id, { logo: { ...logo, size } })} />
+                      onChange={(size) => update(section.id, { logo: { ...logo, size, fit: undefined } })} />
                     <Choice label="Logo alignment" value={logo.align ?? "center"} options={alignments}
                       onChange={(align) => update(section.id, { logo: { ...logo, align } })} />
                   </div>
                 </>}
                 {!logo && current && <>
                   <Choice label="Text to edit" value={current.id} options={section.elements.map((item) => [item.id, item.label])} onChange={setActiveElement} />
-                  <ElementEditor key={current.id} item={current} academic={academic} inherited={{ ...defaults.style, ...section.style }}
+                  <ElementEditor key={current.id} item={current} academic={academic} inherited={{ ...defaults.style, ...current.defaults, ...section.style }}
                     onChange={(patch) => updateElement(current.id, patch)}
                     onRemove={current.id.startsWith("custom-") ? () => {
                       const elements = section.elements.filter((item) => item.id !== current.id);

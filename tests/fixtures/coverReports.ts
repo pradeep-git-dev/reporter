@@ -21,7 +21,7 @@ export function buildCoverReport(templateId: CoverTemplateId, detailed = false):
     academicYear: "2025–2026",
     submissionDate: "April 2026",
     collegeLogo: templateId === "minimal-academic" ? undefined : createSamplePngLogoDataUri(),
-    students: Array.from({ length: detailed && kind === "academic" ? 4 : 1 }, (_, index) => ({
+    students: Array.from({ length: detailed ? kind === "academic" ? 4 : 3 : 1 }, (_, index) => ({
       id: `student-${index + 1}`, name: `Sample Student ${index + 1}`, rollNumber: `DEMO-${index + 1}`,
     })),
     guide: { name: "Sample Faculty Guide", designation: "Associate Professor" },

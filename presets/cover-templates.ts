@@ -64,7 +64,7 @@ export function defaultCoverTemplate(kind: ReportKind): CoverTemplateId {
 }
 
 function element(id: string, label: string, field: string, style?: CoverTextStyle): CoverElement {
-  return { id, label, field, style };
+  return { id, label, field, defaults: style };
 }
 
 export function coverField(field: string, academic: AcademicDetails): string {
@@ -84,10 +84,12 @@ export function coverField(field: string, academic: AcademicDetails): string {
     case "guideName": return academic.guide?.name ?? "";
     case "guideDesignation": return academic.guide?.designation ?? "";
     case "mentorLabel": return academic.industryMentor ? "Industry mentor" : "";
-    default: {
-      const value = Object.hasOwn(academic, field) ? academic[field as keyof AcademicDetails] : undefined;
-      return typeof value === "string" ? value : "";
-    }
+    case "collegeName": case "university": case "department": case "degree": case "specialization":
+    case "projectTitle": case "subtitle": case "academicYear": case "submissionDate": case "collegeAddress":
+    case "organization": case "organizationAddress": case "internshipDuration": case "accreditation":
+    case "industryMentor": case "industryMentorDesignation":
+      return academic[field] ?? "";
+    default: return "";
   }
 }
 
@@ -117,7 +119,7 @@ export function coverSections(id: CoverTemplateId, academic: AcademicDetails): C
       element("specialization", "Specialization", "specialization", { bold: true }),
     ]],
     students: ["Students", [
-      { id: "submitted-by", label: "Student heading", text: "Submitted by", style: { bold: true } }, ...students,
+      { id: "submitted-by", label: "Student heading", text: "Submitted by", defaults: { bold: true } }, ...students,
     ]],
     guide: ["Guide or coordinator", [
       element("guide-label", "Guide heading", "guideLabel", { italic: true }),
