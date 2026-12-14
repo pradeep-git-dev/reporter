@@ -4,12 +4,35 @@ import { Extension, Mark, Node, type JSONContent } from "@tiptap/core";
 import { documentFont, documentFontCss, documentFontSize } from "@/lib/text-format";
 import { TableKit } from "@tiptap/extension-table";
 import { TableTools } from "./table-tools";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import {Slice,Fragment} from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { headingLabeler, headingLevel } from "@/lib/pdf/heading-labels";
 import type { FormattingSettings, TipTapDoc, TipTapNode } from "@/types/report";
+
+import {useState} from "react";
+import {FigureEditor,initialChart} from "./figure-editor";
+import {parseBlocks} from "@/lib/import/parse";
+
+// Figures occupy document-level positions so lists and table cells cannot swallow an image.
+const ChapterDocument = Node.create({name:"doc",topNode:true,content:"(block | reportFigure)+"});
+const ReportFigure = Node.create({
+  name:"reportFigure", atom:true, draggable:true,
+  addAttributes:()=>({kind:{default:"mermaid"},source:{default:""},caption:{default:""},width:{default:440}}),
+  renderHTML:({node})=>["figure",{"data-report-figure":node.attrs.kind,"data-width":node.attrs.width},
+    ["pre",["code",{class:"language-"+node.attrs.kind},node.attrs.source]],["figcaption",node.attrs.caption]],
+  parseHTML:()=>[{tag:"figure[data-report-figure]",getAttrs:el=>({
+    kind:el.getAttribute("data-report-figure")==="chart"?"chart":"mermaid",
+    source:el.querySelector("code")?.textContent??"",caption:el.querySelector("figcaption")?.textContent??"",
+    width:Number(el.getAttribute("data-width"))||440
+  })}],
+  addNodeView:()=>ReactNodeViewRenderer(FigureEditor),
+});
+const TocVisibility = Extension.create({name:"tocVisibility",addGlobalAttributes:()=>[{
+  types:["heading"],attributes:{excludeToc:{default:false,rendered:false}}
+}]});
 
 const DocumentTextStyle = Mark.create({
   name: "textStyle",
@@ -137,11 +160,32 @@ export function RichEditor({ content, heading, academicFields, onChange }: {
   academicFields?: boolean;
   onChange: (content: TipTapDoc) => void;
 }) {
+  const [pasteError, setPasteError] = useState("");
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TableKit, PageBreak, TextAlignment, DocumentTextStyle, ...(academicFields ? [AcademicField] : []), ...(heading ? [HeadingNumbers(heading)] : [])],
+    extensions: [StarterKit.configure({ ...(heading ? {document:false as const} : {}), link: { openOnClick: false } }), TableKit, PageBreak, TextAlignment, DocumentTextStyle, ...(academicFields ? [AcademicField] : []), ...(heading ? [ChapterDocument, HeadingNumbers(heading), ReportFigure, TocVisibility] : [])],
     content: academicFields && content ? showAcademicFields(content) : content,
-    editorProps: { attributes: { "aria-label": "Report content", role: "textbox", "aria-multiline": "true" } },
+    editorProps: {
+      handlePaste(view, event) {
+        if (!heading) return false;
+        const text = event.clipboardData?.getData("text/plain") ?? "";
+        const html = event.clipboardData?.getData("text/html") ?? "";
+        if (html.includes("data-report-figure=")) return false;
+        if (!/^(?:`{3,}|~{3,})/m.test(text) && !/<pre\b/i.test(html)) return false;
+        try {
+          const rich = html ? parseBlocks(html, true, false) : [];
+          const blocks = rich.some(n => n.type === "reportFigure") ? rich : parseBlocks(text, false, false);
+          if (!blocks.some(n => n.type === "reportFigure")) return false;
+          const nodes = blocks.map(n => view.state.schema.nodeFromJSON(n));
+          view.dispatch(view.state.tr.replaceSelection(new Slice(Fragment.fromArray(nodes), 0, 0)));
+          setPasteError("");
+        } catch {
+          setPasteError("Could not import the figure. Check the fence and paste up to 500,000 characters.");
+        }
+        return true;
+      },
+      attributes: { "aria-label": "Report content", role: "textbox", "aria-multiline": "true" },
+    },
     onUpdate: ({ editor }) => {
       const json = academicFields ? storeAcademicFields(editor.getJSON()) : editor.getJSON();
       onChange({ type: "doc", content: json.content ?? [] });
@@ -183,6 +227,10 @@ export function RichEditor({ content, heading, academicFields, onChange }: {
       ["Right", () => align("right")], ["Justify", () => align("justify")],
       ["Report default", () => align("")],
     ]],
+    ...(heading ? [["Figures", [
+      ["Mermaid diagram",()=>editor.chain().focus().insertContent({type:"reportFigure",attrs:{kind:"mermaid",source:"flowchart TD\n  A[Start] --> B[Finish]"}}).run()],
+      ["Data chart",()=>editor.chain().focus().insertContent({type:"reportFigure",attrs:{kind:"chart",source:initialChart}}).run()],
+    ]] as const] : []),
     ["More", [
       ["Page break", () => editor.chain().focus().insertContent([{ type: "pageBreak" }, { type: "paragraph" }]).run()],
     ]],
@@ -221,6 +269,7 @@ export function RichEditor({ content, heading, academicFields, onChange }: {
           </details>
         ))}
       </div>
+      {pasteError && <p role="alert">{pasteError}</p>}
       <EditorContent editor={editor} />
     </div>
   );

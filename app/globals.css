@@ -214,3 +214,11 @@ summary { cursor: pointer; }
 .chapter-list-row { flex-wrap: wrap; }
 .chapter-list-row strong { flex: 1 1 9rem; overflow-wrap: anywhere; }
 .chapter-list-row button { padding: .35rem .5rem; }
+
+.report-figure {
+  margin: 1rem 0;
+  min-width: 0;
+}
+.report-figure > img { display: block; margin: 0 auto; }
+.report-figure figcaption { text-align: center; overflow-wrap: anywhere; }
+.report-figure textarea { min-height: 7rem; font-family: monospace; }
