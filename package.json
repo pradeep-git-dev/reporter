@@ -18,12 +18,17 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "dompurify": "^3.5.1",
+    "echarts": "^6.1.0",
+    "marked": "^18.4.1",
+    "mermaid": "^12.4.1",
     "next": "16.5.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -33,6 +38,8 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "jsdom": "^29.1.1",
+    "playwright-core": "^1.66.0",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }
