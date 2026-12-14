@@ -13,6 +13,7 @@ export function PdfPreview({ bytes, filename, count, sections, initialPage, onPa
   onPageChange: (page: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const previousRender = useRef<Promise<void>>(Promise.resolve());
   const [document, setDocument] = useState<PDFDocumentProxy>();
   const [requestedPage, setPage] = useState(initialPage);
   const [jump, setJump] = useState("");
@@ -44,6 +45,7 @@ export function PdfPreview({ bytes, filename, count, sections, initialPage, onPa
         ).href;
         loading = pdfjs.getDocument({ data: bytes.slice(0) });
         const pdf = await loading.promise;
+        if (pdf.numPages !== count) throw new Error("Unexpected PDF page count.");
         if (!disposed) setDocument(pdf);
       } catch {
         if (!disposed) setError("The preview could not be displayed. You can still download the PDF.");
@@ -55,7 +57,7 @@ export function PdfPreview({ bytes, filename, count, sections, initialPage, onPa
       disposed = true;
       void loading?.destroy().catch(() => {});
     };
-  }, [bytes]);
+  }, [bytes, count]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -72,12 +74,15 @@ export function PdfPreview({ bytes, filename, count, sections, initialPage, onPa
         target.height = Math.ceil(viewport.height);
         render = sheet.render({ canvas: target, viewport });
         await render.promise;
+        if (!disposed) setError("");
       } catch {
         if (!disposed) setError("This page could not be displayed. You can still download the PDF.");
       }
     }
 
-    void display(document, canvas);
+    previousRender.current = previousRender.current.then(() => {
+      if (!disposed) return display(document, canvas);
+    });
     return () => {
       disposed = true;
       render?.cancel();

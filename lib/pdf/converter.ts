@@ -273,7 +273,7 @@ export function convertTipTapToPdfMake(
       } else {
         const stackItems: Content[] = [];
         for (const child of children) {
-          if (child.type === "paragraph") {
+          if (child.type === "paragraph" || child.type === "heading") {
             const inlines = convertInlineNodes(
               child.content,
               formatting.bodyFontSize,
@@ -281,6 +281,7 @@ export function convertTipTapToPdfMake(
             );
             stackItems.push({
               text: inlines.length > 0 ? inlines : " ",
+              bold: child.type === "heading" || undefined,
               alignment: resolveAlignment(
                 child.attrs?.textAlign,
                 formatting.textAlign
@@ -371,7 +372,7 @@ export function convertTipTapToPdfMake(
         const isHeader = cellNode.type === "tableHeader";
         const cellBlocks: Content[] = [];
         for (const block of cellNode.content ?? []) {
-          if (block.type === "paragraph") {
+          if (block.type === "paragraph" || block.type === "heading") {
             const inlines = convertInlineNodes(
               block.content,
               formatting.tableFontSize,
@@ -383,7 +384,7 @@ export function convertTipTapToPdfMake(
                 block.attrs?.textAlign,
                 isHeader ? "center" : "left"
               ),
-              bold: isHeader || undefined,
+              bold: isHeader || block.type === "heading" || undefined,
               fontSize: formatting.tableFontSize,
               lineHeight: Math.min(1.35, formatting.lineHeight),
               margin: [0, 1, 0, 1],

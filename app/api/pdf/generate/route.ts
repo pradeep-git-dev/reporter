@@ -3,7 +3,7 @@ import { prepareStandalone, standaloneRequest, StandaloneDetailsError } from "@/
 import { sanitizeFilename } from "@/lib/pdf/units";
 import type { ReportConfig } from "@/types/report";
 import { CoverLayoutError } from "@/lib/pdf/cover";
-import { generateReportPdf, PageLimitError } from "@/lib/pdf/renderer";
+import { EmptyReportError, generateReportPdf, PageLimitError } from "@/lib/pdf/renderer";
 import { MAX_REPORT_PAYLOAD_BYTES, reportConfigSchema } from "@/lib/validation/reportSchema";
 
 let activeRenders = 0;
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    if (error instanceof FigureImageError || error instanceof PageLimitError || error instanceof CoverLayoutError) {
+    if (error instanceof EmptyReportError || error instanceof FigureImageError || error instanceof PageLimitError || error instanceof CoverLayoutError) {
       return Response.json({ error: error.message }, { status: 422 });
     }
     return Response.json({ error: "Could not generate the PDF. Check the report content and try again." }, { status: 500 });

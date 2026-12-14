@@ -1,3 +1,4 @@
+import { blockText, hasChapterPrefix } from "@/lib/import/structure";
 import {validateFigureImages} from "./figure-images";
 import type { SectionPages } from "./page-selection";
 import { coverEndId, CoverLayoutError } from "./cover";
@@ -55,10 +56,6 @@ interface CollectedItemMeta {
   figureRaw: { id: string; numberLabel: string; caption: string }[];
   tableRaw: { id: string; numberLabel: string; caption: string }[];
   blankPageIds: string[];
-}
-
-function hasChapterPrefix(title: string): boolean {
-  return /^(?:chapter\s+\d+\b|\d+[.)]\s+)/i.test(title.trim());
 }
 
 function buildChapterHeadingContent(
@@ -519,6 +516,7 @@ function buildDocDefinition(
         currentNode.headlineLevel &&
         currentNode.headlineLevel >= 1 &&
         currentNode.headlineLevel <= 5 &&
+        nodeQueries.getPreviousNodesOnPage().some(node => !node.stack) &&
         nodeQueries.getFollowingNodesOnPage().length === 0 &&
         nodeQueries.getNodesOnNextPage().length > 0
       ) {
@@ -657,6 +655,12 @@ function positionsMatch(
   return true;
 }
 
+export class EmptyReportError extends Error {
+  constructor() {
+    super("Add report content or enable a report page before generating a PDF.");
+  }
+}
+
 /**
  * Generates an academic PDF from a validated ReportConfig using multi-pass
  * layout resolution for exact TOC, List of Figures/Tables, and Roman/Arabic numbering.
@@ -667,6 +671,10 @@ export async function generateReportPdf(
 ): Promise<GeneratedPdfResult> {
   const pdfmake = ensurePdfMakeConfigured();
   const report = sanitizeReportDocs(rawReport);
+  if (!report.pages.some(page => page.enabled) && !report.chapters.some(chapter =>
+    chapter.enabled !== false && ((chapter.title.trim() && chapter.title !== "Untitled chapter") ||
+      chapter.content.content.some(block => blockText(block).trim() || block.type === "reportFigure" || block.type === "screenshotPlaceholder"))
+  )) throw new EmptyReportError();
   await validateFigureImages(report);
 
   // Pass 1: Measure layout positions with fixed-width TOC/LOF/LOT placeholders
@@ -748,6 +756,7 @@ export async function generateReportPdf(
   }
 
   if (!converged) throw new Error("Report pagination did not stabilize");
+  if (totalPages < 1 || sections.length === 0) throw new EmptyReportError();
 
   if (options?.enforcePageLimit && totalPages > MAX_REPORT_PAGES) {
     throw new PageLimitError(totalPages, MAX_REPORT_PAGES);

@@ -22,6 +22,31 @@ describe("PDF generation endpoint", () => {
     expect(response.headers.get("x-page-count")).toBe(String(pdf.getPageCount()));
   });
 
+  it("rejects a selected but empty untitled chapter", async () => {
+    const report = buildRealisticAcademicReport();
+    report.pages = report.pages.map(page => ({ ...page, enabled: false }));
+    report.chapters = [{ id: "empty", title: "Untitled chapter", content: { type: "doc", content: [{ type: "paragraph" }] } }];
+    const response = await submit(JSON.stringify(report));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "Add report content or enable a report page before generating a PDF." });
+  });
+
+  it("does not insert a blank page ahead of a chapter followed by a page break", async () => {
+    const report = buildRealisticAcademicReport();
+    report.pages = report.pages.map(page => ({ ...page, enabled: false }));
+    report.chapters = [{
+      id: "outline", title: "CHAPTER I: Introduction", content: { type: "doc", content: [
+        { type: "pageBreak" },
+        { type: "paragraph", content: [{ type: "text", text: "Body on the next page." }] },
+      ] },
+    }];
+    const response = await submit(JSON.stringify(report));
+    expect(response.status).toBe(200);
+    const pdf = await PDFDocument.load(await response.arrayBuffer());
+    expect(pdf.getPageCount()).toBe(2);
+    expect(response.headers.get("X-Page-Count")).toBe("2");
+  });
+
   it("rejects figure data without a valid PNG before PDF composition", async () => {
     const report = buildRealisticAcademicReport();
     report.chapters[0].content.content = [{type: "reportFigure", attrs: {png: "data:image/png;base64,AAAA"}}];
