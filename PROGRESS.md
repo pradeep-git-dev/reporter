@@ -70,3 +70,7 @@
 - Preliminary-page root causes were two rendering paths for defaults and saved content, headings flattened to text, and dropped font attributes. Both paths now share the rich document, preserve heading inline styles and academic token formatting, and retain existing signature layouts.
 - Verified template changes, draft restoration, organization and college logos, styled preliminary headings, and matching preview/download bytes in desktop and mobile Chrome. ESLint, TypeScript, all 60 tests, and the production build passed.
 - The manual review packet is in `output/pdf/structured-cover-review/cover-review.pdf`. Chapter and preview UI work remain at the manual approval checkpoint.
+
+### Complete report import and editable figures
+
+Both chapter editing and reviewed imports write the existing IndexedDB chapter document. Figure blocks carry editable source, print width and captions. PNGs are generated for export, decoded with bounded Sharp inputs and inserted into pdfmake's existing multi-pass layout. The browser regression covers rich text, fourteen figures, correction of invalid Mermaid, draft restoration and full PDF download.

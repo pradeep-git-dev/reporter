@@ -25,7 +25,8 @@ describe("report types", () => {
       { id: "visible", title: "Visible chapter", content: { type: "doc", content: [] } },
     ];
     const result = await generateReportPdf(reportConfigSchema.parse(report));
-    expect(result.pageCount).toBeGreaterThan(6);
+    expect(result.pageCount).toBeGreaterThanOrEqual(report.pages.filter(page => page.enabled).length + 1);
+    expect(result.sections.filter(([kind]) => kind === "chapter")).toHaveLength(1);
     expect(result.tocEntries.some((entry) => entry.title.includes("Hidden chapter"))).toBe(false);
     expect(result.tocEntries.some((entry) => entry.title.includes("Visible chapter"))).toBe(true);
   });

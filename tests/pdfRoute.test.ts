@@ -22,6 +22,14 @@ describe("PDF generation endpoint", () => {
     expect(response.headers.get("x-page-count")).toBe(String(pdf.getPageCount()));
   });
 
+  it("rejects figure data without a valid PNG before PDF composition", async () => {
+    const report = buildRealisticAcademicReport();
+    report.chapters[0].content.content = [{type: "reportFigure", attrs: {png: "data:image/png;base64,AAAA"}}];
+    const response = await submit(JSON.stringify(report));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({error: "Regenerate the diagram or chart before creating the PDF."});
+  });
+
   it("rejects malformed, invalid, and oversized requests", async () => {
     expect((await submit("{")).status).toBe(400);
     expect((await submit("{}")).status).toBe(400);

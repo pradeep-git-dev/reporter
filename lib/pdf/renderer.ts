@@ -1,3 +1,4 @@
+import {validateFigureImages} from "./figure-images";
 import type { SectionPages } from "./page-selection";
 import { coverEndId, CoverLayoutError } from "./cover";
 import { PDFDocument } from "pdf-lib";
@@ -333,7 +334,7 @@ function buildDocDefinition(
     const tocTitle = formatting.autoNumberChapters && !hasChapterPrefix(chapter.title)
       ? `${chapterNum}. ${chapter.title}`
       : chapter.title;
-    meta.tocRaw.push({
+    if (!chapter.excludeToc) meta.tocRaw.push({
       id: chapterAnchorId,
       title: tocTitle,
       level: 1,
@@ -359,8 +360,7 @@ function buildDocDefinition(
 
     for (const h of converted.headings) {
       if (h.level === 2 && !numbering.toc.includeSubsections) continue;
-      if (h.level === 3 && !numbering.toc.includeSubSubsections) continue;
-      if (h.level >= 4) continue;
+      if (h.level >= 3 && !numbering.toc.includeSubSubsections) continue;
       meta.tocRaw.push({
         id: h.id,
         title: h.numberLabel ? `${h.numberLabel}  ${h.title}` : h.title,
@@ -667,6 +667,7 @@ export async function generateReportPdf(
 ): Promise<GeneratedPdfResult> {
   const pdfmake = ensurePdfMakeConfigured();
   const report = sanitizeReportDocs(rawReport);
+  await validateFigureImages(report);
 
   // Pass 1: Measure layout positions with fixed-width TOC/LOF/LOT placeholders
   const skeleton = buildDocDefinition(report, [], [], [], null);

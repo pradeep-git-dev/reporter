@@ -1,3 +1,4 @@
+import { FigureImageError } from "@/lib/pdf/figure-images";
 import { prepareStandalone, standaloneRequest, StandaloneDetailsError } from "@/lib/validation/standaloneReport";
 import { sanitizeFilename } from "@/lib/pdf/units";
 import type { ReportConfig } from "@/types/report";
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    if (error instanceof PageLimitError || error instanceof CoverLayoutError) {
+    if (error instanceof FigureImageError || error instanceof PageLimitError || error instanceof CoverLayoutError) {
       return Response.json({ error: error.message }, { status: 422 });
     }
     return Response.json({ error: "Could not generate the PDF. Check the report content and try again." }, { status: 500 });

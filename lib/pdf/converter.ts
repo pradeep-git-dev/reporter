@@ -11,6 +11,8 @@ import type {
 import { sanitizeLinkUrl, sanitizePlainText } from "@/lib/validation/sanitize";
 import { inchesToPt, withNodeId } from "./units";
 
+import {FigureImageError} from "./figure-images";
+
 export interface ExtractedHeading {
   id: string;
   level: 2 | 3 | 4;
@@ -526,7 +528,7 @@ export function convertTipTapToPdfMake(
         const { label: numberLabel, title: plainTitle } = labelHeading(normalizedLevel, title);
 
         const headingId = `${idPrefix}-h-${headingSeq}`;
-        headings.push({
+        if (!node.attrs?.excludeToc) headings.push({
           id: headingId,
           level: normalizedLevel,
           numberLabel,
@@ -724,6 +726,22 @@ export function convertTipTapToPdfMake(
         break;
       }
 
+      case "reportFigure": {
+        const image = node.attrs?.png;
+        if (typeof image !== "string") throw new FigureImageError("Regenerate the diagram or chart before creating the PDF.");
+        const chapter = ctx.headingChapter ?? chapterNumber;
+        figureSeq++;
+        const localNumber = figureSeq - (ctx.figureCounterStart ?? 0);
+        const numberLabel = chapter ? `${chapter}.${localNumber}` : String(figureSeq);
+        const id = `${idPrefix}-fig-${figureSeq}`;
+        const caption = String(node.attrs?.caption || "Figure");
+        figures.push({id,numberLabel,caption});
+        content.push(attachPendingBreak({unbreakable:true, margin:[0,6,0,6],stack:[
+          {image,fit:[Math.min(ctx.printableWidthPt,Number(node.attrs?.width)||440),ctx.printableHeightPt * 0.75],alignment:"center"},
+          withNodeId({text:`Figure ${numberLabel} – ${caption}`,alignment:"center",margin:[0,4,0,0]},id)
+        ]}));
+        break;
+      }
       case "screenshotPlaceholder": {
         figureSeq++;
         const figNumber =

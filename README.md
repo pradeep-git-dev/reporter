@@ -42,9 +42,25 @@ npm start
 
 ## Known limitations
 
-- Autosave keeps one report per browser profile and site. Clearing site data removes that copy. Draft history and import/export are pending.
+- Autosave keeps one report per browser profile and site. Clearing site data removes that copy. Draft history and full draft-file backup are pending.
 - WebP uploads are converted to an aspect-preserving PNG in the browser. The PDF endpoint accepts embedded PNG and JPEG data.
 - Reporter adjusts running text and border placement to fit available margins. Long headers and footers may be shortened.
 - The preview shows the last generated PDF. Generate again after edits to refresh it.
 - Downloads include whole physical pages. When two sections share a page, selecting either includes that page.
 - Covers are limited to one A4 page. If edited content exceeds that space, shorten the text or reduce font sizes, logo size, or section spacing. Legacy cover prose is kept as one editable rich-text section.
+
+### Importing a report and adding figures
+
+In **Chapters**, choose **Import complete report** and paste text, Markdown, or rich text copied from Word or Google Docs. Review chapter boundaries, edit the outline, then confirm to append chapters to the current draft. Existing chapters remain available. Use numbered headings, Markdown headings or document heading styles for the most predictable results. Lists and tables need structural markup to preserve their layout. The importer accepts up to 500,000 characters within Reporter's 30-chapter limit.
+
+Use **Figures** in a chapter editor, or paste fenced `mermaid` and `chart` blocks. Chart JSON accepts a type (pie, bar, line, scatter or histogram), a title, and up to 500 data rows with a name and numeric value. Scatter rows can also specify a numeric x coordinate. Histograms group the values into equal-width bins. Edit a figure to preview changes, adjust its print width or add a caption.
+
+Drafts store the source and chart data. Before submitting a PDF request the browser renders figures with Mermaid or ECharts, sanitizes the SVG and rasterizes it on a white canvas at three pixels per requested print point (up to 2,400 pixels per side). It caches recent PNGs by content hash. Reporter's existing pdfmake pagination resolves chapter, heading and figure references after layout. Enable **List of Figures** under Templates to print the index.
+
+External resources, Mermaid configuration directives and diagrams requiring HTML labels are unsupported. Correct a figure flagged by the editor before exporting. The existing PDF request limit of 5 MB applies to all rendered figures and report content together. The server also limits each PNG to 2 MB and total decoded figure area to 40 megapixels. The rendering workflow requires a browser with Web Crypto on HTTPS or localhost.
+
+Run the production browser checks with a local Chromium executable and a running Reporter server:
+
+```sh
+CHROME_EXECUTABLE=/path/to/chrome REPORTER_URL=http://localhost:3000 node tests/import-browser.mjs
+```

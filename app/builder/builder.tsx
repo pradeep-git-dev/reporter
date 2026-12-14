@@ -133,10 +133,11 @@ export function Builder() {
     setBusy(true);
     setError("");
     try {
+      const prepared = await (await import("@/lib/figures/render")).prepareFigures(selection ?? report);
       const response = await fetch("/api/pdf/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(selection ? { mode: "standalone", report: selection } : report),
+        body: JSON.stringify(selection ? { mode: "standalone", report: prepared } : prepared),
         signal: controller.signal,
       });
       if (!response.ok) {

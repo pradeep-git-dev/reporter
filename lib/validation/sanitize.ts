@@ -21,6 +21,7 @@ const ALLOWED_NODE_TYPES = new Set([
   "tableCell",
   "pageBreak",
   "blankPage",
+  "reportFigure",
   "screenshotPlaceholder",
 ]);
 
@@ -189,6 +190,7 @@ function sanitizeAttrs(
   }
 
   if (type === "heading") {
+    if (attrs.excludeToc === true) out.excludeToc = true;
     const level = Number(attrs.level);
     out.level = Number.isInteger(level) && level >= 1 && level <= 4 ? level : 2;
   } else if (type === "orderedList") {
@@ -217,6 +219,14 @@ function sanitizeAttrs(
       out.colwidth = attrs.colwidth
         .map((w) => Number(w))
         .map((w) => Number.isFinite(w) && w > 0 && w < 2000 ? w : 0).slice(0, 20);
+    }
+  } else if (type === "reportFigure") {
+    out.caption = sanitizePlainText(String(attrs.caption ?? "")).slice(0,300);
+    out.width = Math.max(72,Math.min(520,Number(attrs.width)||440));
+    if (typeof attrs.png === "string" && attrs.png.startsWith("data:image/png;base64,") && validateLogoDataUri(attrs.png).valid) {
+      const header = Buffer.from(attrs.png.slice(22,66),"base64");
+      if (header.length >= 29 && header.toString("ascii",12,16)==="IHDR" &&
+          [header.readUInt32BE(16),header.readUInt32BE(20)].every(n=>n>0 && n<=2400)) out.png = attrs.png;
     }
   } else if (type === "screenshotPlaceholder") {
     const preset = attrs.sizePreset;
