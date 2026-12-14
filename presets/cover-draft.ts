@@ -88,12 +88,11 @@ export function switchCover(
       logo: JSON.stringify(old.logo) === JSON.stringify(reference?.logo) ? section.logo : old.logo ?? section.logo,
     };
   });
-  sections.push(...current.sections.filter((section) =>
-    !sections.some((nextSection) => section.id === nextSection.id)
-    && (section.id.startsWith("custom-") || !oldDefaults.some((item) => item.id === section.id)
-      || section.elements.some((item) => !item.field && (item.id.startsWith("custom-") || item.rich))
-      || section.elements.some((item) => item.field && item.text !== undefined)
-      || Boolean(section.logo?.image))));
+  sections.push(...current.sections.filter((section) => {
+    if (sections.some(nextSection => section.id === nextSection.id)) return false;
+    const reference = oldDefaults.find(item => item.id === section.id);
+    return !reference || JSON.stringify(section) !== JSON.stringify(reference);
+  }));
   return { coverTemplate: target, coverSections: sections, content: undefined };
 }
 

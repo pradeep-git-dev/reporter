@@ -32,6 +32,42 @@ try {
   const button = (name) => page.getByRole("button", { name, exact: true });
   await button("Chapters").click();
   await page.getByLabel("Content creation").selectOption("import");
+  const step = async (name) => button(name).click();
+  await step("Details");
+  await page.getByLabel("College", { exact: true }).fill("Earlier college");
+  await page.getByLabel("College", { exact: true }).fill("Example College");
+  await page.getByLabel("Roll number", { exact: true }).fill("TEST-02");
+  await page.getByLabel("Roll number", { exact: true }).fill("TEST-01");
+  await step("Templates");
+  const designs = page.getByRole("group", { name: "Cover design" });
+  await button("Edit Cover Page").click();
+  await button("Edit Report title section").click();
+  await page.getByLabel("Text to edit").selectOption("title");
+  await page
+    .getByLabel("Project or report title")
+    .fill("Campus cover revision");
+  page.once("dialog", (dialog) => dialog.accept());
+  await designs.getByRole("radio").last().check();
+  await button("Edit Report title section").click();
+  await page.getByLabel("Text to edit").selectOption("title");
+  assert.equal(
+    await page.getByLabel("Project or report title").inputValue(),
+    "Campus cover revision",
+  );
+  await button("Edit Acknowledgement").click();
+  await page
+    .getByRole("textbox", { name: "Report content" })
+    .fill("Thanks to the transport team.");
+  await step("Details");
+  assert.equal(
+    await page.getByLabel("College", { exact: true }).inputValue(),
+    "Example College",
+  );
+  assert.equal(
+    await page.getByLabel("Roll number", { exact: true }).inputValue(),
+    "TEST-01",
+  );
+  await step("Chapters");
   const paste = page.getByLabel("Paste your report");
   await paste.evaluate((el) => {
     const data = new DataTransfer();
@@ -48,12 +84,25 @@ try {
       }),
     );
   });
+  await step("Formatting");
+  await page.getByLabel("Font size", { exact: true }).fill("13");
+  await step("Chapters");
+  assert.match(await paste.inputValue(), /Campus survey/);
   await button("Review structure").click();
   await button("Edit").click();
   assert.equal(await page.locator(".tiptap table td").count(), 2);
   assert.equal(
     await page.locator(".tiptap strong em, .tiptap em strong").count(),
     1,
+  );
+  await page.getByLabel("Chapter title").fill("Survey observations");
+  await page.getByLabel("Content creation").selectOption("chapters");
+  await page.reload();
+  await step("Chapters");
+  await page.getByLabel("Content creation").selectOption("import");
+  assert.match(
+    await page.locator(".chapter-list-row").innerText(),
+    /Survey observations/,
   );
   await page.getByRole("button", { name: /Confirm import/ }).click();
   await page.getByLabel("Content creation").selectOption("import");
@@ -123,6 +172,30 @@ try {
   await page.reload();
   await button("Chapters").click();
   assert.equal(await page.locator(".chapter-list-row").count(), 2);
+  await button("Edit").first().click();
+  assert.equal(
+    await page.getByLabel("Chapter title").inputValue(),
+    "Survey observations",
+  );
+  assert.match(
+    await page.getByRole("textbox", { name: "Report content" }).innerText(),
+    /Campus survey/,
+  );
+  await button("Edit").click();
+  await button("Edit").click();
+  await button("Done").click();
+  await step("Templates");
+  await button("Edit Acknowledgement").click();
+  assert.match(
+    await page.getByRole("textbox", { name: "Report content" }).innerText(),
+    /transport team/,
+  );
+  await step("Formatting");
+  assert.equal(
+    await page.getByLabel("Font size", { exact: true }).inputValue(),
+    "13",
+  );
+  await step("Chapters");
   const response = page.waitForResponse(
     (r) => r.url().endsWith("/api/pdf/generate"),
     { timeout: 30000 },
@@ -135,6 +208,23 @@ try {
   assert.ok(
     (bytes.toString("latin1").match(/\/Subtype \/Image/g) ?? []).length >= 14,
   );
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdfTask = getDocument({ data: new Uint8Array(bytes) });
+  const document = await pdfTask.promise;
+  assert.equal(document.numPages, Number(pdf.headers()["x-page-count"]));
+  const pages = await Promise.all(
+    Array.from({ length: document.numPages }, async (_, index) => {
+      const text = await (await document.getPage(index + 1)).getTextContent();
+      return text.items.map((item) => item.str ?? "").join(" ");
+    }),
+  );
+  assert.match(pages.join(" "), /Campus cover revision/i);
+  assert.match(pages.join(" "), /Survey observations/i);
+  assert.match(pages.join(" "), /Route.*Passengers/s);
+  assert.match(pages.join(" "), /Campus architecture/);
+  assert.match(pages.join(" "), /We model the report workflow/);
+  await pdfTask.destroy();
+  assert.equal(await page.locator(".chapter-list-row").count(), 2);
   const download = page.waitForEvent("download");
   await button("Download PDF").click();
   assert.deepEqual(await readFile(await (await download).path()), bytes);

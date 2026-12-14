@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { openDraftStore, readDraft, saveDraft } from "@/lib/drafts/local";
+import { openDraftStore, readDraft, saveDraft, type DraftWorkspace } from "@/lib/drafts/local";
 import { createReport } from "@/presets/report-kinds";
 import { ReportPicker } from "./report-picker";
 import type { ReportConfig, ReportKind } from "@/types/report";
@@ -9,6 +9,7 @@ import { AcademicFields } from "./academic-fields";
 import { FormatFields } from "./format-fields";
 import { PdfPreview } from "./pdf-preview";
 import type { DownloadSection } from "./pdf-download";
+import { validatePdfResponse } from "@/lib/pdf/response";
 import type { SectionPages } from "@/lib/pdf/page-selection";
 import { StandalonePages } from "./standalone-pages";
 import { Chapters, ReportPageSettings, Templates } from "./report-sections";
@@ -27,7 +28,8 @@ interface Preview {
 
 export function Builder() {
   const [choosing, setChoosing] = useState(false);
-  const [report, setReport] = useState<ReportConfig>();
+  const [workspace, setWorkspace] = useState<DraftWorkspace>();
+  const report = workspace?.report;
   const [section, setSection] = useState<(typeof sections)[number]>("Details");
   const [draftStatus, setDraftStatus] = useState("Opening local draft…");
   const [previewPage, setPreviewPage] = useState(1);
@@ -41,7 +43,9 @@ export function Builder() {
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const stepIndex = sections.indexOf(section);
   const store = useRef<IDBDatabase>(null);
-  const latest = useRef<ReportConfig>(null);
+  const latest = useRef<DraftWorkspace>(null);
+  const draftGeneration = useRef(0);
+  const generation = draftGeneration.current;
   const [draftKey, setDraftKey] = useState(0);
   const pending = useRef<AbortController>(null);
 
@@ -59,7 +63,7 @@ export function Builder() {
         if (disposed) return;
         if (saved) {
           latest.current = saved;
-          setReport(saved);
+          setWorkspace(saved);
           setDraftStatus("Draft restored");
         } else {
           setChoosing(true);
@@ -88,14 +92,15 @@ export function Builder() {
   }, [previewOpen, preview?.version]);
 
   function update(changes: Partial<ReportConfig> | ((current: ReportConfig) => Partial<ReportConfig>)) {
-    if (!latest.current) return;
-    const next = { ...latest.current, ...(typeof changes === "function" ? changes(latest.current) : changes) };
-    persist(next);
+    const current = latest.current;
+    if (!current || draftGeneration.current !== generation) return;
+    const patch = typeof changes === "function" ? changes(current.report) : changes;
+    persist({ ...current, report: { ...current.report, ...patch } });
   }
 
-  function persist(next: ReportConfig) {
+  function persist(next: DraftWorkspace) {
     latest.current = next;
-    setReport(next);
+    setWorkspace(next);
     if (!store.current) return;
     setDraftStatus("Saving…");
     void saveDraft(store.current, next).then(
@@ -105,7 +110,8 @@ export function Builder() {
   }
 
   function startReport(kind: ReportKind) {
-    persist(createReport(kind));
+    draftGeneration.current++;
+    persist({ report: createReport(kind) });
     setChoosing(false);
     setDraftKey((key) => key + 1);
     setPreviewPage(1);
@@ -127,6 +133,7 @@ export function Builder() {
   }
 
   async function generate(selection?: ReportConfig) {
+    const report = latest.current?.report;
     if (!report || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -145,6 +152,7 @@ export function Builder() {
         throw new Error(problem?.error ?? "PDF generation failed.");
       }
       const bytes = await response.arrayBuffer();
+      const count = validatePdfResponse(response, bytes);
       const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "report.pdf";
       const rendered = selection ?? report;
       const ranges = JSON.parse(response.headers.get("X-Report-Sections") ?? "[]") as SectionPages[];
@@ -156,7 +164,7 @@ export function Builder() {
       setSelectingPages(false);
       setPreviewOpen(true);
       setPreview((previous) => ({
-        bytes, filename, sections, count: Number(response.headers.get("X-Page-Count")) || 1, standalone: Boolean(selection),
+        bytes, filename, sections, count, standalone: Boolean(selection),
         snapshot: report, version: (previous?.version ?? 0) + 1,
       }));
     } catch (cause) {
@@ -219,8 +227,22 @@ export function Builder() {
             <section className="panel step-panel" key={draftKey} aria-labelledby="step-heading">
               <h2 id="step-heading" tabIndex={-1} ref={stepHeading}>{section === "Details" ? "Academic details" : section === "Templates" ? "Report pages" : section}</h2>
               {section === "Details" && <AcademicFields kind={report.reportKind ?? "academic"} academic={report.academic} onChange={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} />}
-              {section === "Templates" && <Templates kind={report.reportKind ?? "academic"} numbering={report.numbering} onNumbering={(numbering) => update({ numbering })} academic={report.academic} pages={report.pages} format={report.formatting} onChange={(pages) => update({ pages })} />}
-              {section === "Chapters" && <Chapters chapters={report.chapters} format={report.formatting} onChange={(chapters) => update({ chapters })} />}
+              {section === "Templates" && <Templates kind={report.reportKind ?? "academic"} numbering={report.numbering} onNumbering={(numbering) => update({ numbering })} academic={report.academic} pages={report.pages} format={report.formatting} onChange={(change) => update(current => ({ pages: change(current.pages, current.academic) }))} />}
+              {section === "Chapters" && <Chapters chapters={report.chapters} format={report.formatting}
+                mode={workspace?.contentMode ?? "chapters"} importDraft={workspace?.importDraft}
+                onMode={(contentMode) => { if (latest.current) persist({ ...latest.current, contentMode }); }}
+                onImportDraft={(change) => {
+                  const current = latest.current;
+                  if (current) persist({ ...current, importDraft: change(current.importDraft) });
+                }}
+                onImport={(items) => {
+                  const current = latest.current;
+                  if (!current || current.report.chapters.length + items.length > 30) return;
+                  persist({ report: { ...current.report, chapters: [...current.report.chapters, ...items] }, contentMode: "chapters" });
+                }}
+                onChange={(change) => update(current => ({
+                  chapters: typeof change === "function" ? change(current.chapters) : change,
+                }))} />}
               {section === "Formatting" && <FormatFields pages={report.pages} chapters={report.chapters} pageSettings={<ReportPageSettings pages={report.pages} format={report.formatting} onChange={(pages) => update({ pages })} />} format={report.formatting} numbering={report.numbering} onFormat={(formatting) => update({ formatting })} onNumbering={(numbering) => update({ numbering })} />}
               <div className="step-actions">
                 {stepIndex > 0 && <button type="button" onClick={() => goToStep(stepIndex - 1)}>Back</button>}

@@ -1,4 +1,5 @@
-import {ChapterList} from "./chapter-list";
+import type { ImportDraft } from "@/lib/drafts/local";
+import {ChapterList, type ChapterChange} from "./chapter-list";
 import { useState } from "react";
 import Image from "next/image";
 import { CoverEditor } from "./cover-editor";
@@ -115,14 +116,15 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
   format: FormattingSettings;
   numbering: PageNumberingSettings;
   onNumbering: (numbering: PageNumberingSettings) => void;
-  onChange: (pages: ReportPage[]) => void;
+  onChange: (change: (pages: ReportPage[], academic: AcademicDetails) => ReportPage[]) => void;
 }) {
   const [selected, setSelected] = useState<string>();
   const [resetKey, setResetKey] = useState(0);
   const cover = pages.find((page) => page.type === "cover");
 
-  function update(id: string, changes: Partial<ReportPage>) {
-    onChange(pages.map((page) => page.id === id ? { ...page, ...changes } : page));
+  function update(id: string, changes: Partial<ReportPage> | ((page: ReportPage, academic: AcademicDetails) => Partial<ReportPage>)) {
+    onChange((currentPages, currentAcademic) => currentPages.map(page =>
+      page.id === id ? { ...page, ...(typeof changes === "function" ? changes(page, currentAcademic) : changes) } : page));
   }
 
   const chosen = cover && editableCover(cover, kind, academic).id;
@@ -203,14 +205,23 @@ export function Templates({ academic, kind, pages, format, numbering, onNumberin
   );
 }
 
-export function Chapters({ chapters, format, onChange }: {
+export function Chapters({ chapters, format, mode, importDraft, onMode, onImportDraft, onImport, onChange }: {
   format: FormattingSettings;
   chapters: ChapterItem[];
-  onChange: (chapters: ChapterItem[]) => void;
+  mode: "chapters" | "import";
+  importDraft?: ImportDraft;
+  onMode: (mode: "chapters" | "import") => void;
+  onImportDraft: (change: (draft?: ImportDraft) => ImportDraft) => void;
+  onImport: (chapters: ChapterItem[]) => void;
+  onChange: (change: ChapterChange) => void;
 }) {
-  const [mode,setMode] = useState("chapters");
-  return <><label>Content creation<select value={mode} onChange={e=>setMode(e.target.value)}>
-    <option value="chapters">Chapter by chapter</option><option value="import">Import complete report</option>
-  </select></label>{mode==="import" ? <ReportImport existing={chapters.length} format={format} onImport={items=>{onChange([...chapters,...items]);setMode("chapters");}}/> :
-    <ChapterList chapters={chapters} format={format} onChange={onChange}/>}</>;
+  return <>
+    <label>Content creation<select value={mode} onChange={event => onMode(event.target.value === "import" ? "import" : "chapters")}>
+      <option value="chapters">Chapter by chapter</option>
+      <option value="import">Import complete report</option>
+    </select></label>
+    {mode === "import"
+      ? <ReportImport existing={chapters.length} format={format} draft={importDraft} onDraft={onImportDraft} onImport={onImport} />
+      : <ChapterList chapters={chapters} format={format} onChange={onChange} />}
+  </>;
 }

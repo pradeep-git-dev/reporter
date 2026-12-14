@@ -59,7 +59,7 @@ function ElementEditor({ item, inherited, academic, onChange, onRemove }: {
 }
 
 export function CoverEditor({ page, academic, kind, onChange }: {
-  page: ReportPage; academic: AcademicDetails; kind: ReportKind; onChange: (patch: Partial<ReportPage>) => void;
+  page: ReportPage; academic: AcademicDetails; kind: ReportKind; onChange: (patch: Partial<ReportPage> | ((page: ReportPage, academic: AcademicDetails) => Partial<ReportPage>)) => void;
 }) {
   const { id, sections } = editableCover(page, kind, academic);
   const defaults = coverTemplate(id);
@@ -117,7 +117,15 @@ export function CoverEditor({ page, academic, kind, onChange }: {
                   onChange={(event) => update(section.id, { label: event.target.value })} /></label>}
                 {logo && <>
                   <LogoField compact name={logo.source === "organization" ? "organization logo" : "college logo"} academic={{ ...academic, collegeLogo: (logo.image ?? (logo.source === "college" ? academic.collegeLogo : undefined)) || undefined }}
-                    onChange={({ collegeLogo }) => update(section.id, { logo: { ...logo, image: collegeLogo ?? "" } })} />
+                    onChange={({ collegeLogo }) => onChange((currentPage, currentAcademic) => {
+                      const current = editableCover(currentPage, kind, currentAcademic);
+                      return {
+                        coverTemplate: current.id,
+                        content: undefined,
+                        coverSections: current.sections.map(item =>
+                          item.id === section.id && item.logo ? { ...item, logo: { ...item.logo, image: collegeLogo ?? "" } } : item),
+                      };
+                    })} />
                   <div className="fields">
                     <Choice label="Logo size" value={logo.size ?? "medium"} options={[["small", "Small"], ["medium", "Medium"], ["large", "Large"]]}
                       onChange={(size) => update(section.id, { logo: { ...logo, size, fit: undefined } })} />

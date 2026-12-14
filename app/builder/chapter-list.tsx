@@ -6,6 +6,8 @@ import { SectionOutline } from "./section-outline";
 import { Check } from "./format-fields";
 import { RichEditor } from "./rich-editor";
 
+export type ChapterChange = ChapterItem[] | ((chapters: ChapterItem[]) => ChapterItem[]);
+
 export function ChapterList({
   chapters,
   format,
@@ -13,7 +15,7 @@ export function ChapterList({
 }: {
   format: FormattingSettings;
   chapters: ChapterItem[];
-  onChange: (chapters: ChapterItem[]) => void;
+  onChange: (change: ChapterChange) => void;
 }) {
   const [revision, setRevision] = useState(0);
   const [selection, setSelection] = useState<string>();
@@ -37,7 +39,7 @@ export function ChapterList({
             .filter((item) => item.enabled !== false);
           const update = (patch: Partial<ChapterItem>) =>
             onChange(
-              chapters.map((item) =>
+              current => current.map((item) =>
                 item.id === chapter.id ? { ...item, ...patch } : item,
               ),
             );

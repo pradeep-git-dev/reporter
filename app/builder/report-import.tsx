@@ -1,21 +1,24 @@
 import { useState } from "react";
 import { parseReport } from "@/lib/import/parse";
 import type { ChapterItem, FormattingSettings } from "@/types/report";
+import type { ImportDraft } from "@/lib/drafts/local";
 import { ChapterList } from "./chapter-list";
 
 export function ReportImport({
   format,
   existing,
   onImport,
+  draft,
+  onDraft,
 }: {
   format: FormattingSettings;
   existing: number;
+  draft?: ImportDraft;
+  onDraft: (change: (draft?: ImportDraft) => ImportDraft) => void;
   onImport: (chapters: ChapterItem[]) => void;
 }) {
-  const [source, setSource] = useState("");
-  const [html, setHtml] = useState("");
-  const [numbered, setNumbered] = useState(true);
-  const [review, setReview] = useState<ChapterItem[]>();
+  const current = draft ?? { source: "", html: "", numbered: true };
+  const { source, html, numbered, review } = current;
   const [error, setError] = useState("");
   return (
     <section>
@@ -25,17 +28,17 @@ export function ReportImport({
           rows={9}
           value={source}
           onChange={(e) => {
-            setHtml("");
-            setSource(e.target.value);
-            setReview(undefined);
+            onDraft(() => ({ ...current, html: "", source: e.target.value }));
           }}
           onPaste={(e) => {
             const rich = e.clipboardData.getData("text/html");
             if (rich && !source) {
               e.preventDefault();
-              setHtml(rich);
-              setSource(e.clipboardData.getData("text/plain"));
-              setReview(undefined);
+              onDraft(() => ({
+                ...current,
+                html: rich,
+                source: e.clipboardData.getData("text/plain"),
+              }));
             }
           }}
         />
@@ -45,8 +48,7 @@ export function ReportImport({
           type="checkbox"
           checked={numbered}
           onChange={(e) => {
-            setNumbered(e.target.checked);
-            setReview(undefined);
+            onDraft(() => ({ ...current, numbered: e.target.checked }));
           }}
         />
         Recognize numbered headings
@@ -57,7 +59,14 @@ export function ReportImport({
           try {
             const parsed = parseReport(html || source, Boolean(html), numbered);
             if (!parsed.length) throw new Error("Paste a report first.");
-            setReview(parsed);
+            if (
+              review &&
+              !window.confirm(
+                "Reparse the pasted report and replace your reviewed outline?",
+              )
+            )
+              return;
+            onDraft(() => ({ ...current, review: parsed }));
             setError("");
           } catch (problem) {
             setError(
@@ -78,7 +87,19 @@ export function ReportImport({
             Check chapter boundaries and use Edit to correct the outline before
             adding these chapters to your report.
           </p>
-          <ChapterList chapters={review} format={format} onChange={setReview} />
+          <ChapterList
+            chapters={review}
+            format={format}
+            onChange={(change) =>
+              onDraft((latest) => ({
+                ...(latest ?? current),
+                review:
+                  typeof change === "function"
+                    ? change(latest?.review ?? review)
+                    : change,
+              }))
+            }
+          />
           {existing + review.length > 30 && (
             <p>A report supports up to 30 chapters.</p>
           )}
