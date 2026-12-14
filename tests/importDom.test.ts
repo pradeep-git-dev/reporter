@@ -6,7 +6,7 @@ import { safeSvg } from "@/lib/figures/render";
 describe("pasted document hierarchy", () => {
   it("recognizes Markdown chapters, nested headings, lists, tables and fenced figures", () => {
     const [one, two] = parseReport(
-      "# Introduction\n\n## Context\n\n### Prior work\n- Item\n\n1. First\n2. Second\n\n|A|B|\n|-|-|\n|1|2|\n\n```mermaid\nflowchart TD\n A-->B\n```\n\n2. CONCLUSIONS",
+      "# Introduction\n\n## Context\n\n### Prior work\n- Item\n\n1. First\n2. Second\n\n|A|B|\n|-|-|\n|1|2|\n\n```mermaid\nflowchart TD\n A-->B\n```\n\n2. CONCLUSIONS\n2.1 Summary",
       false,
       true,
     );
@@ -19,8 +19,35 @@ describe("pasted document hierarchy", () => {
       "table",
       "reportFigure",
     ]);
-    expect(two.title).toBe("CONCLUSIONS");
+    expect(two.title).toBe("2. CONCLUSIONS");
   });
+  it("recognizes compact chapter runs and preserves numbering, prose and lists", () => {
+    const chapters = parseReport(
+      "CHAPTER I: Introduction\n1.1 Background\n1.1.1 Context\n1. Collect samples\n2. Record measurements\n\n2. Literature Survey\n2.1 Existing Systems\nCHAPTER III – SYSTEM DESIGN\n3.1 Architecture",
+      false,
+      true,
+    );
+    expect(chapters.map((chapter) => chapter.title)).toEqual([
+      "CHAPTER I: Introduction",
+      "2. Literature Survey",
+      "CHAPTER III – SYSTEM DESIGN",
+    ]);
+    expect(chapters[0].content.content.map((block) => block.type)).toEqual([
+      "heading",
+      "heading",
+      "orderedList",
+    ]);
+    expect(chapters[0].content.content[1].attrs?.level).toBe(3);
+    expect(
+      parseReport(
+        "<p>CHAPTER IV</p><p>4.1 Results</p><p>1. This paragraph is numbered.</p>",
+        true,
+        true,
+      )[0].content.content.map((block) => block.type),
+    ).toEqual(["heading", "paragraph"]);
+    expect(parseReport("   ", false, true)).toEqual([]);
+  });
+
   it("preserves semantic Docs tables, styled spans and Word headings and breaks", () => {
     const [chapter] = parseReport(
       '<p class="MsoHeading1">Methods</p><h2>Table</h2><table><tr><td colspan="2"><span style="font-weight:700;font-style:italic">Trial</span></td></tr></table><div style="break-before:page">Results</div>',

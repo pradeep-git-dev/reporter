@@ -26,11 +26,10 @@ describe("import structure", () => {
     );
     expect(chapter.map((c) => c.title)).toEqual([
       "Untitled chapter",
-      "RESULTS",
-      "Conclusions",
+      "CHAPTER 2 – RESULTS",
     ]);
     expect(chapter[1].content.content.map((n) => n.attrs?.level)).toEqual([
-      2, 3,
+      2, 3, undefined,
     ]);
     expect(recognizeChapters([para("1. Introduction")], false)[0].title).toBe(
       "Untitled chapter",

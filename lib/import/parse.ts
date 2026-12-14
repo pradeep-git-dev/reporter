@@ -4,7 +4,13 @@ import { marked } from "marked";
 import { generateJSON, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
-import { blockText, figureFromCode, recognizeChapters } from "./structure";
+import {
+  blockText,
+  figureFromCode,
+  isChapterLine,
+  isNumberedChapter,
+  recognizeChapters,
+} from "./structure";
 
 const pageBreak = Node.create({
   name: "pageBreak",
@@ -21,31 +27,34 @@ export function parseBlocks(source: string, html: boolean, numbered: boolean) {
     throw new Error("Paste up to 500,000 characters per import.");
   // Protect numbered chapter lines from Markdown's ordered-list parser.
   let fenced = "";
-  const markdown = html
-    ? ""
-    : source
-        .split(/\r?\n/)
-        .map((line) => {
-          const fence = line.match(/^\s*(`{3,}|~{3,})/);
-          if (fence) {
-            fenced = fenced
-              ? fence[1].startsWith(fenced)
-                ? ""
-                : fenced
-              : fence[1];
-            return line;
-          }
-          if (fenced) return line;
-          if (numbered && /^\d+\.\s+[A-Z][A-Z\s\d:&–—-]*$/.test(line))
-            return "\n# " + line + "\n";
-          if (
-            /^chapter\s+\d+\b/i.test(line) ||
-            (numbered && /^\d+(?:\.\d+)+\s+/.test(line))
-          )
-            return "\n" + line + "\n";
-          return line;
-        })
-        .join("\n");
+  const lines = html ? [] : source.split(/\r?\n/);
+  const candidates = lines.map((line) => {
+    const fence = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      fenced = fenced
+        ? fence[1].startsWith(fenced) && line.trim() === fence[1]
+          ? ""
+          : fenced
+        : fence[1];
+      return "";
+    }
+    return fenced || /^(?: {4}|\t)/.test(line) ? "" : line.trim();
+  });
+  const markdown = lines
+    .map((line, index) => {
+      const text = candidates[index];
+      if (!text) return line;
+      if (numbered && isNumberedChapter(candidates, index))
+        return "\n# " + text + "\n";
+      if (
+        isChapterLine(text) ||
+        (numbered && /^\d+(?:\.\d+)+[.)]?\s+/.test(text))
+      ) {
+        return "\n" + text + "\n";
+      }
+      return line;
+    })
+    .join("\n");
   const clean = DOMPurify.sanitize(
     html ? source : marked.parse(markdown, { async: false }),
     {
