@@ -171,6 +171,7 @@ export const reportPageSchema = z.object({
 });
 
 export const chapterItemSchema = z.object({
+  excludeToc: z.boolean().optional(),
   enabled: z.boolean().optional(),
   id: safeText(64).min(1),
   title: safeText(200).min(1, "Chapter title is required"),

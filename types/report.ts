@@ -125,6 +125,7 @@ export interface ReportPage {
 }
 
 export interface ChapterItem {
+  excludeToc?: boolean;
   enabled?: boolean;
   id: string;
   title: string;

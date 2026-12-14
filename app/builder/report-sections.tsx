@@ -1,12 +1,13 @@
+import {ChapterList} from "./chapter-list";
 import { useState } from "react";
 import Image from "next/image";
 import { CoverEditor } from "./cover-editor";
 import { COVER_TEMPLATES } from "@/presets/cover-templates";
 import { editableCover, switchCover } from "@/presets/cover-draft";
 import { defaultTemplateContent, templateParagraphs } from "@/lib/pdf/template-content";
-import { numberedHeadingCount } from "@/lib/pdf/heading-labels";
 import { alignments, bodyAlignments, Check, Choice, fonts, Group, NumberField } from "./format-fields";
 import type { AcademicDetails, ChapterItem, FormattingSettings, PageNumberingSettings, ReportKind, ReportPage } from "@/types/report";
+import { ReportImport } from "./report-import";
 import { RichEditor } from "./rich-editor";
 import { createDefaultReportConfig } from "@/presets";
 import { createReport } from "@/presets/report-kinds";
@@ -207,49 +208,9 @@ export function Chapters({ chapters, format, onChange }: {
   chapters: ChapterItem[];
   onChange: (chapters: ChapterItem[]) => void;
 }) {
-  const [selection, setSelection] = useState<string>();
-
-  function move(index: number, offset: number) {
-    const reordered = [...chapters];
-    [reordered[index], reordered[index + offset]] = [reordered[index + offset], reordered[index]];
-    onChange(reordered);
-  }
-
-  return (
-    <>
-      <ul className="report-page-list chapter-list">
-        {chapters.map((chapter, index) => {
-          const open = selection === chapter.id;
-          const earlier = chapters.slice(0, index).filter((item) => item.enabled !== false);
-          const update = (patch: Partial<ChapterItem>) => onChange(chapters.map((item) => item.id === chapter.id ? { ...item, ...patch } : item));
-          return (
-            <li key={chapter.id}>
-              <div className="report-page-row chapter-list-row">
-                <strong>{index + 1}. {chapter.title || "Untitled chapter"}</strong>
-                <button type="button" className="quiet-button" aria-expanded={open} onClick={() => setSelection(open ? undefined : chapter.id)}>
-                  {open ? "Done" : "Edit"}
-                </button>
-                <button type="button" disabled={index === 0} aria-label={`Move chapter ${index + 1} up`} onClick={() => move(index, -1)}>↑</button>
-                <button type="button" disabled={index + 1 === chapters.length} aria-label={`Move chapter ${index + 1} down`} onClick={() => move(index, 1)}>↓</button>
-                <button type="button" className="quiet-button" aria-label={`Delete chapter ${index + 1}`} onClick={() => {
-                  if (!window.confirm(`Delete “${chapter.title || "Untitled chapter"}” from this report?`)) return;
-                  if (open) setSelection(undefined);
-                  onChange(chapters.filter((item) => item.id !== chapter.id));
-                }}>Delete</button>
-              </div>
-              {open && <section className="page-edit" aria-label={`Chapter ${index + 1}`}>
-                <label>Chapter title<input maxLength={200} value={chapter.title} onChange={(event) => update({ title: event.target.value })} /></label>
-                <Check label="Include this chapter" value={chapter.enabled !== false} onChange={(enabled) => update({ enabled })} />
-                <RichEditor heading={{ format, chapter: earlier.length + 1, offset: earlier.reduce((total, item) => total + numberedHeadingCount(item.content, format), 0) }}
-                  content={chapter.content} onChange={(content) => update({ content })} />
-              </section>}
-            </li>
-          );
-        })}
-      </ul>
-      <button type="button" disabled={chapters.length >= 30} onClick={() => {
-        onChange([...chapters, { id: crypto.randomUUID(), title: "Untitled chapter", content: { type: "doc", content: [] } }]);
-      }}>Add Chapter</button>
-    </>
-  );
+  const [mode,setMode] = useState("chapters");
+  return <><label>Content creation<select value={mode} onChange={e=>setMode(e.target.value)}>
+    <option value="chapters">Chapter by chapter</option><option value="import">Import complete report</option>
+  </select></label>{mode==="import" ? <ReportImport existing={chapters.length} format={format} onImport={items=>{onChange([...chapters,...items]);setMode("chapters");}}/> :
+    <ChapterList chapters={chapters} format={format} onChange={onChange}/>}</>;
 }
