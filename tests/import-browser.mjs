@@ -17,6 +17,7 @@ try {
   await page.goto(
     (process.env.REPORTER_URL ?? "http://localhost:3000") + "/builder",
   );
+  if (process.env.THEME_MODE) await page.getByRole("button", {name: process.env.THEME_MODE, exact:true}).click();
   await page.getByRole("button", { name: /^Academic Project Report/ }).click();
   for (const [label, value] of Object.entries({
     College: "Example College",
@@ -91,12 +92,20 @@ try {
   await button("Review structure").click();
   await button("Edit").click();
   assert.equal(await page.locator(".tiptap table td").count(), 2);
+  await page.locator(".tiptap table td").first().click();
+  await page.getByText("Table options", {exact:true}).click();
+  await button("Add row below").click();
+  assert.equal(await page.locator(".tiptap table td").count(), 4);
+  await page.locator(".tiptap table td").nth(2).click();
+  await page.keyboard.insertText("Bus line");
+  assert.match(await page.locator(".tiptap table").innerText(), /Bus line/);
   assert.equal(
     await page.locator(".tiptap strong em, .tiptap em strong").count(),
     1,
   );
   await page.getByLabel("Chapter title").fill("Survey observations");
   await page.getByLabel("Content creation").selectOption("chapters");
+  await page.getByText("All changes saved", { exact: true }).waitFor();
   await page.reload();
   await step("Chapters");
   await page.getByLabel("Content creation").selectOption("import");
@@ -169,6 +178,7 @@ try {
   await source.fill(diagrams[0]);
   await first.locator("img").waitFor();
   await first.getByLabel("Caption").fill("Campus architecture");
+  await page.getByText("All changes saved", { exact: true }).waitFor();
   await page.reload();
   await button("Chapters").click();
   assert.equal(await page.locator(".chapter-list-row").count(), 2);
@@ -221,10 +231,22 @@ try {
   assert.match(pages.join(" "), /Campus cover revision/i);
   assert.match(pages.join(" "), /Survey observations/i);
   assert.match(pages.join(" "), /Route.*Passengers/s);
+  assert.match(pages.join(" "), /Bus line/);
   assert.match(pages.join(" "), /Campus architecture/);
   assert.match(pages.join(" "), /We model the report workflow/);
   await pdfTask.destroy();
   assert.equal(await page.locator(".chapter-list-row").count(), 2);
+  await page.getByRole("group", {name:"PDF page navigation"}).getByText(/Page 1 of/).waitFor();
+  const canvas = page.locator(".canvas-wrap canvas");
+  await page.waitForFunction(() => {
+    const node = document.querySelector(".canvas-wrap canvas");
+    const pixel = node?.getContext("2d")?.getImageData(5, 5, 1, 1).data;
+    return pixel && pixel[0] > 245 && pixel[1] > 245 && pixel[2] > 245 && pixel[3] === 255;
+  });
+  assert.equal(await canvas.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
+  await page.getByRole("group", {name:"PDF page navigation"}).getByRole("button",{name:"Next",exact:true}).click();
+  await page.getByRole("group", {name:"PDF page navigation"}).getByText(/Page 2 of/).waitFor();
+  if(process.env.SCREENSHOT_DIR) await page.screenshot({path: `${process.env.SCREENSHOT_DIR}/preview-${process.env.VIEWPORT_WIDTH ?? "1280"}-${process.env.THEME_MODE ?? "default"}.png`});
   const download = page.waitForEvent("download");
   await button("Download PDF").click();
   assert.deepEqual(await readFile(await (await download).path()), bytes);
