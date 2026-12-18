@@ -21,7 +21,7 @@ export function ReportImport({
   const { source, html, numbered, review } = current;
   const [error, setError] = useState("");
   return (
-    <section>
+    <section className="report-import">
       <label>
         Paste your report
         <textarea

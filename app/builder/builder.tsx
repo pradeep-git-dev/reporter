@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { openDraftStore, readDraft, saveDraft, type DraftWorkspace } from "@/lib/drafts/local";
 import { createReport } from "@/presets/report-kinds";
+import { Icon, type IconName } from "../components/ui-icon";
 import { ReportPicker } from "./report-picker";
 import type { ReportConfig, ReportKind } from "@/types/report";
 import { AcademicFields } from "./academic-fields";
@@ -15,6 +16,13 @@ import { StandalonePages } from "./standalone-pages";
 import { Chapters, ReportPageSettings, Templates } from "./report-sections";
 
 const sections = ["Details", "Templates", "Chapters", "Formatting"] as const;
+const stepIcons: IconName[] = ["users", "templates", "pen", "sliders"];
+const stepDescriptions = [
+  "Enter the information that will appear throughout your report.",
+  "Choose a cover design and the pages your report needs.",
+  "Write chapter by chapter or import your complete report.",
+  "Adjust the typography, page layout and numbering of your PDF.",
+];
 
 interface Preview {
   bytes: ArrayBuffer;
@@ -28,6 +36,7 @@ interface Preview {
 
 export function Builder() {
   const [choosing, setChoosing] = useState(false);
+  const [suggestedKind, setSuggestedKind] = useState<ReportKind>();
   const [workspace, setWorkspace] = useState<DraftWorkspace>();
   const report = workspace?.report;
   const [section, setSection] = useState<(typeof sections)[number]>("Details");
@@ -52,6 +61,14 @@ export function Builder() {
   useEffect(() => {
     let disposed = false;
     async function restore() {
+      const query = new URLSearchParams(window.location.search);
+      const template = query.get("template");
+      const suggested = template === "academic" || template === "seminar" || template === "internship" ? template : undefined;
+      const openPicker = query.get("new") === "1" || Boolean(suggested);
+      function showPicker() {
+        setSuggestedKind(suggested);
+        setChoosing(true);
+      }
       try {
         const db = await openDraftStore();
         if (disposed) {
@@ -65,14 +82,16 @@ export function Builder() {
           latest.current = saved;
           setWorkspace(saved);
           setDraftStatus("Draft restored");
+          if (openPicker) showPicker();
         } else {
-          setChoosing(true);
+          showPicker();
         }
+        if (openPicker) window.history.replaceState(null, "", "/builder");
       } catch {
         if (disposed) return;
         store.current?.close();
         store.current = null;
-        setChoosing(true);
+        showPicker();
         setDraftStatus("Local storage unavailable");
       }
     }
@@ -129,7 +148,8 @@ export function Builder() {
   }
 
   function newReport() {
-    if (window.confirm("Start a new report? Choosing a report type will replace this draft.")) setChoosing(true);
+    setSuggestedKind(undefined);
+    setChoosing(true);
   }
 
   async function generate(selection?: ReportConfig) {
@@ -180,7 +200,10 @@ export function Builder() {
     requestAnimationFrame(() => stepHeading.current?.focus());
   }
 
-  if (choosing) return <ReportPicker onChoose={startReport} onCancel={report ? () => setChoosing(false) : undefined} />;
+  if (choosing) return <ReportPicker suggestedKind={suggestedKind} onChoose={kind => {
+    if (report && !window.confirm("Start a new report? This will replace your saved draft.")) return;
+    startReport(kind);
+  }} onCancel={report ? () => setChoosing(false) : undefined} />;
 
   const stale = Boolean(preview && preview.snapshot !== report);
   const splitView = Boolean(preview && previewOpen);
@@ -189,15 +212,16 @@ export function Builder() {
     <main className="builder">
       <div className="builder-intro">
         <div className="builder-title">
-          <h1>Report builder</h1>
-          <p className="save-status" role="status">{draftStatus}</p>
+          <div className="builder-breadcrumb"><Icon name="file" width="17" height="17" /> Report builder</div>
+          <h1>{report?.academic.projectTitle.trim() || "Your report"}</h1>
+          <p className="save-status" role="status"><span className={draftStatus.includes("unavailable") || draftStatus.includes("could not") ? "unsaved-dot" : "saved-dot"} />{draftStatus}</p>
         </div>
         <div className="toolbar builder-actions">
           {preview && !previewOpen && <button ref={showPreviewButton} type="button" aria-expanded="false" aria-controls="report-preview" onClick={() => setPreviewOpen(true)}>
             Show preview
           </button>}
           <button className="button" type="button" onClick={() => void generate()} disabled={!report || busy}>
-            {busy ? "Generating…" : stale && !preview?.standalone ? "Update PDF" : "Generate PDF"}
+            <Icon name="eye" width="18" height="18" />{busy ? "Generating…" : stale && !preview?.standalone ? "Update PDF" : "Generate PDF"}
           </button>
           {report && <button type="button" className="quiet-button" aria-expanded={selectingPages}
             onClick={() => setSelectingPages(!selectingPages)} disabled={busy}>Generate selected pages</button>}
@@ -221,11 +245,12 @@ export function Builder() {
           <div className="edit-panel">
             <nav className="tabs" aria-label="Report steps">
               {sections.map((label, index) => (
-                <button key={label} type="button" aria-current={section === label ? "step" : undefined} onClick={() => goToStep(index)}>{label}</button>
+                <button key={label} type="button" aria-current={section === label ? "step" : undefined} onClick={() => goToStep(index)}><Icon name={stepIcons[index]} width="18" height="18" />{label}</button>
               ))}
             </nav>
             <section className="panel step-panel" key={draftKey} aria-labelledby="step-heading">
               <h2 id="step-heading" tabIndex={-1} ref={stepHeading}>{section === "Details" ? "Academic details" : section === "Templates" ? "Report pages" : section}</h2>
+              <p className="step-description">{stepDescriptions[stepIndex]}</p>
               {section === "Details" && <AcademicFields kind={report.reportKind ?? "academic"} academic={report.academic} onChange={(academic) => update((current) => ({ academic: { ...current.academic, ...academic } }))} />}
               {section === "Templates" && <Templates kind={report.reportKind ?? "academic"} numbering={report.numbering} onNumbering={(numbering) => update({ numbering })} academic={report.academic} pages={report.pages} format={report.formatting} onChange={(change) => update(current => ({ pages: change(current.pages, current.academic) }))} />}
               {section === "Chapters" && <Chapters chapters={report.chapters} format={report.formatting}
@@ -246,7 +271,7 @@ export function Builder() {
               {section === "Formatting" && <FormatFields pages={report.pages} chapters={report.chapters} pageSettings={<ReportPageSettings pages={report.pages} format={report.formatting} onChange={(pages) => update({ pages })} />} format={report.formatting} numbering={report.numbering} onFormat={(formatting) => update({ formatting })} onNumbering={(numbering) => update({ numbering })} />}
               <div className="step-actions">
                 {stepIndex > 0 && <button type="button" onClick={() => goToStep(stepIndex - 1)}>Back</button>}
-                {stepIndex < sections.length - 1 && <button type="button" className="button" onClick={() => goToStep(stepIndex + 1)}>Continue</button>}
+                {stepIndex < sections.length - 1 && <button type="button" className="button" onClick={() => goToStep(stepIndex + 1)}>Continue <Icon name="arrow" width="17" height="17" /></button>}
               </div>
             </section>
           </div>
