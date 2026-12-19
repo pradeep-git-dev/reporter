@@ -1,3 +1,4 @@
+import { MAX_REPORT_PAGES } from "@/lib/pdf/limits";
 import { z } from "zod";
 import { validateLogoDataUri } from "./sanitize";
 
@@ -240,7 +241,7 @@ export const pageNumberingSettingsSchema = z.object({
   enabled: z.boolean(),
   position: z.enum(["header", "footer"]),
   alignment: z.enum(["left", "center", "right"]),
-  hiddenPageIds: z.array(safeText(64)).max(50),
+  hiddenPageIds: z.array(safeText(64)).max(MAX_REPORT_PAGES),
   romanStartPageId: safeText(64).nullable(),
   preliminaryStyle: z.enum(["roman", "arabic"]).optional(),
   mainStyle: z.enum(["roman", "arabic"]).optional(),
@@ -275,4 +276,4 @@ export const reportConfigSchema = z.object({
   updatedAt: safeText(64).optional(),
 });
 
-export const MAX_REPORT_PAYLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+export { MAX_REPORT_PAYLOAD_BYTES } from "@/lib/pdf/limits";

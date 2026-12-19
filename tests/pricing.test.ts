@@ -15,21 +15,21 @@ describe("calculateReportPricing", () => {
     });
   });
 
-  it("quotes ₹15 for 26 to 50 pages", () => {
+  it("quotes ₹15 for 26 to 120 pages", () => {
     expect(calculateReportPricing(26)).toMatchObject({
       allowed: true,
       tier: "extended",
       amountInr: 15,
     });
-    expect(calculateReportPricing(50)).toMatchObject({
+    expect(calculateReportPricing(120)).toMatchObject({
       allowed: true,
       tier: "extended",
       amountInr: 15,
     });
   });
 
-  it("marks > 50 pages as over limit", () => {
-    expect(calculateReportPricing(51)).toMatchObject({
+  it("marks > 120 pages as over limit", () => {
+    expect(calculateReportPricing(121)).toMatchObject({
       allowed: false,
       tier: "over_limit",
       amountInr: null,

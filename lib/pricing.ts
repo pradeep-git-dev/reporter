@@ -1,4 +1,5 @@
-export const MAX_REPORT_PAGES = 50;
+import { MAX_REPORT_PAGES } from "@/lib/pdf/limits";
+export { MAX_REPORT_PAGES } from "@/lib/pdf/limits";
 
 export interface PricingQuote {
   pageCount: number;
@@ -39,7 +40,7 @@ export function calculateReportPricing(pageCount: number): PricingQuote {
       tier: "extended",
       amountInr: 15,
       currency: "INR",
-      label: "₹15 (26–50 pages)",
+      label: "₹15 (26–120 pages)",
     };
   }
 

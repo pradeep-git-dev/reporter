@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_PDF_BYTES } from "@/lib/pdf/limits";
 import { PDFDocument } from "pdf-lib";
 import { generateReportPdf, PageLimitError } from "@/lib/pdf/renderer";
 import { computePageNumberPlan } from "@/lib/pdf/numbering";
@@ -182,25 +183,29 @@ describe("PDF Engine", () => {
     expect(plan.byPhysicalPage.get(8)).toMatchObject({ visible: true, label: "4" });
   });
 
-  it("generates exact 20, 25, 26, and 50-page reports with matching pricing tiers", async () => {
+  it("generates exact 20, 25, 26, 50, 100, and 120-page reports with matching pricing tiers", async () => {
     for (const [target, expectedInr] of [
       [20, 10],
       [25, 10],
       [26, 15],
       [50, 15],
+      [100, 15],
+      [120, 15],
     ] as const) {
       const report = buildExactPageCountReport(target);
       const res = await generateReportPdf(report, { enforcePageLimit: true });
       expect(res.pageCount).toBe(target);
       expect(res.pricing.amountInr).toBe(expectedInr);
       expect(res.pricing.allowed).toBe(true);
+      expect(res.buffer.byteLength).toBeLessThan(MAX_PDF_BYTES);
+      expect((await PDFDocument.load(res.buffer)).getPageCount()).toBe(target);
     }
   }, 30000);
 
-  it("enforces the 50-page cap when enforcePageLimit is enabled", async () => {
-    const bigReport = buildExactPageCountReport(51);
+  it("enforces the 120-page cap when enforcePageLimit is enabled", async () => {
+    const bigReport = buildExactPageCountReport(121);
     const unconstrained = await generateReportPdf(bigReport);
-    expect(unconstrained.pageCount).toBe(51);
+    expect(unconstrained.pageCount).toBe(121);
     expect(unconstrained.pricing.allowed).toBe(false);
 
     await expect(

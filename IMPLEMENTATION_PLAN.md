@@ -9,8 +9,8 @@
 - [ ] Configure `lib/pdf/fonts.ts` with embedded fonts and strict URL/local access policies.
 - [ ] Implement `lib/pdf/units.ts` and `lib/pdf/converter.ts` (TipTap AST -> pdfmake: headings, paragraphs, marks, lists, code blocks, multi-page tables with repeated headers + spans, page breaks, blank pages, screenshot placeholders).
 - [ ] Implement `lib/pdf/templates.ts` (Cover variants 1–4, Title, Bonafide, Declaration, Submission, Approval, Acknowledgement, Abstract, TOC, LOF, LOT, References, Appendix, Custom).
-- [ ] Implement `lib/pdf/numbering.ts` and `lib/pdf/renderer.ts` (multi-pass page number resolution, borders, `pdf-lib` verification, 50-page enforcement option).
-- [ ] Write automated Vitest suite + generate and visually inspect representative 1, 20, 25, 26, and 50-page sample PDFs.
+- [ ] Implement `lib/pdf/numbering.ts` and `lib/pdf/renderer.ts` (multi-pass page number resolution, borders, `pdf-lib` verification, 120-page and strict 5 MB enforcement).
+- [ ] Write automated Vitest suite + generate and visually inspect representative 1, 20, 25, 26, 50, 100, and 120-page sample PDFs.
 
 ## Phase 3: Report Builder UI
 - [ ] Academic details form (dynamic students, optional faculty, logo uploader).
