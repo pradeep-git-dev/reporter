@@ -2,6 +2,7 @@ import { blockText, hasChapterPrefix } from "@/lib/import/structure";
 import {validateFigureImages} from "./figure-images";
 import type { SectionPages } from "./page-selection";
 import { coverEndId, CoverLayoutError } from "./cover";
+import { MAX_PDF_BYTES, PdfSizeError } from "./limits";
 import { PDFDocument } from "pdf-lib";
 import type { CanvasElement, Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { calculateReportPricing, MAX_REPORT_PAGES, type PricingQuote } from "@/lib/pricing";
@@ -489,7 +490,22 @@ function buildDocDefinition(
     return { canvas: items };
   };
 
+  // Use one named XObject per distinct image in each layout pass.
+  const imageNames = new Map<string, string>();
+  const images: Record<string, string> = {};
+  visitLayout(content, node => {
+    if (typeof node.image !== "string" || !node.image.startsWith("data:image/")) return;
+    let name = imageNames.get(node.image);
+    if (!name) {
+      name = `asset-${imageNames.size + 1}`;
+      imageNames.set(node.image, name);
+      images[name] = node.image;
+    }
+    node.image = name;
+  });
   const docDef: TDocumentDefinitions = {
+    compress: true,
+    images,
     pageSize: "A4",
     pageOrientation: "portrait",
     pageMargins: [leftPt, topPt, rightPt, bottomPt],
@@ -629,11 +645,13 @@ function resolveEntriesFromPositions(
 function sanitizeReportDocs(report: ReportConfig): ReportConfig {
   return {
     ...report,
+    academic: { ...report.academic },
     pages: report.pages.map((p) => ({
         ...p,
         content: p.content && sanitizeTipTapDoc(p.content),
         coverSections: p.coverSections?.map((section) => ({
           ...section,
+          logo: section.logo && { ...section.logo },
           elements: section.elements.map((item) => ({ ...item, rich: item.rich && sanitizeTipTapDoc(item.rich) })),
         })),
     })),
@@ -669,13 +687,32 @@ export async function generateReportPdf(
   rawReport: ReportConfig,
   options?: { enforcePageLimit?: boolean }
 ): Promise<GeneratedPdfResult> {
+  for (let compression = 0; compression < 3; compression++) {
+    const report = sanitizeReportDocs(rawReport);
+    const result = await renderReport(report, compression, options);
+    if (result.buffer.byteLength < MAX_PDF_BYTES) return result;
+
+    // Object streams reduce PDF structural overhead without changing any pages.
+    const pdf = await PDFDocument.load(result.buffer);
+    const compact = await pdf.save({ useObjectStreams: true });
+    if (compact.byteLength < MAX_PDF_BYTES && pdf.getPageCount() === result.pageCount) {
+      return { ...result, buffer: Buffer.from(compact) };
+    }
+  }
+  throw new PdfSizeError();
+}
+
+async function renderReport(
+  report: ReportConfig,
+  compression: number,
+  options?: { enforcePageLimit?: boolean }
+): Promise<GeneratedPdfResult> {
   const pdfmake = ensurePdfMakeConfigured();
-  const report = sanitizeReportDocs(rawReport);
   if (!report.pages.some(page => page.enabled) && !report.chapters.some(chapter =>
     chapter.enabled !== false && ((chapter.title.trim() && chapter.title !== "Untitled chapter") ||
       chapter.content.content.some(block => blockText(block).trim() || block.type === "reportFigure" || block.type === "screenshotPlaceholder"))
   )) throw new EmptyReportError();
-  await validateFigureImages(report);
+  await validateFigureImages(report, compression);
 
   // Pass 1: Measure layout positions with fixed-width TOC/LOF/LOT placeholders
   const skeleton = buildDocDefinition(report, [], [], [], null);

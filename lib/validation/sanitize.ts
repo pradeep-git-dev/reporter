@@ -69,7 +69,7 @@ export function sanitizeLinkUrl(rawUrl: unknown): string | null {
 /**
  * Validates that a college logo is a genuine PNG or JPEG data URI within size limits.
  */
-export function validateLogoDataUri(dataUri: string): {
+export function validateLogoDataUri(dataUri: string, maxBytes = MAX_LOGO_BYTES): {
   valid: boolean;
   reason?: string;
 } {
@@ -86,7 +86,7 @@ export function validateLogoDataUri(dataUri: string): {
   const mimeSubtype = match[1];
   const base64 = match[2];
   const estimatedBytes = Math.floor((base64.length * 3) / 4);
-  if (estimatedBytes > MAX_LOGO_BYTES) {
+  if (estimatedBytes > maxBytes) {
     return {
       valid: false,
       reason: "Logo exceeds maximum allowed size of 2 MB.",
@@ -223,7 +223,7 @@ function sanitizeAttrs(
   } else if (type === "reportFigure") {
     out.caption = sanitizePlainText(String(attrs.caption ?? "")).slice(0,300);
     out.width = Math.max(72,Math.min(520,Number(attrs.width)||440));
-    if (typeof attrs.png === "string" && attrs.png.startsWith("data:image/png;base64,") && validateLogoDataUri(attrs.png).valid) {
+    if (typeof attrs.png === "string" && attrs.png.startsWith("data:image/png;base64,") && validateLogoDataUri(attrs.png, 12 * 1024 * 1024).valid) {
       const header = Buffer.from(attrs.png.slice(22,66),"base64");
       if (header.length >= 29 && header.toString("ascii",12,16)==="IHDR" &&
           [header.readUInt32BE(16),header.readUInt32BE(20)].every(n=>n>0 && n<=2400)) out.png = attrs.png;

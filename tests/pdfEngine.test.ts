@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import sharp from "sharp";
+import { randomBytes } from "node:crypto";
 import { MAX_PDF_BYTES } from "@/lib/pdf/limits";
 import { PDFDocument } from "pdf-lib";
 import { generateReportPdf, PageLimitError } from "@/lib/pdf/renderer";
@@ -201,6 +203,54 @@ describe("PDF Engine", () => {
       expect((await PDFDocument.load(res.buffer)).getPageCount()).toBe(target);
     }
   }, 30000);
+
+  it("compresses and deduplicates an image-heavy 120-page report", async () => {
+    const report = buildExactPageCountReport(120);
+    // Deliberately high-entropy RGB fixtures exercise adaptive compression.
+    const images: string[] = [];
+    let seed = 123456789;
+    for (let i = 0; i < 18; i++) {
+      const pixels = Buffer.alloc(400 * 300 * 3);
+      for (let j = 0; j < pixels.length; j++) {
+        seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+        pixels[j] = seed & 255;
+      }
+      const png = await sharp(pixels, { raw: { width: 400, height: 300, channels: 3 } }).png().toBuffer();
+      images.push("data:image/png;base64," + png.toString("base64"));
+    }
+    let figure = 0;
+    const nodes = report.chapters[0].content.content.flatMap(node => node.type === "paragraph"
+      ? [node, { type: "reportFigure", attrs: { png: images[figure++ % images.length], width: 260, caption: `Evidence ${figure}` } }]
+      : [node]);
+    report.chapters[0].content.content = nodes;
+    const original = nodes.find(node => node.type === "reportFigure")?.attrs?.png;
+    const result = await generateReportPdf(report, { enforcePageLimit: true });
+    expect(result.pageCount).toBe(120);
+    expect(result.figureEntries).toHaveLength(119);
+    expect(result.figureEntries.at(-1)?.numberLabel).toBe("1.119");
+    expect(result.buffer.byteLength).toBeLessThan(MAX_PDF_BYTES);
+    expect(result.buffer.byteLength).toBeGreaterThan(1_000_000);
+    expect((await PDFDocument.load(result.buffer)).getPageCount()).toBe(120);
+    expect(nodes.find(node => node.type === "reportFigure")?.attrs?.png).toBe(original);
+    console.log(`120-page image-heavy PDF: ${result.buffer.byteLength} bytes`);
+  }, 120000);
+
+  it("returns a size error when image compression cannot fit the report", async () => {
+    const report = buildExactPageCountReport(10);
+    const images: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      const png = await sharp(randomBytes(1000 * 1000 * 3), {
+        raw: { width: 1000, height: 1000, channels: 3 },
+      }).png().toBuffer();
+      images.push("data:image/png;base64," + png.toString("base64"));
+    }
+    let index = 0;
+    report.chapters[0].content.content = report.chapters[0].content.content.flatMap(node =>
+      node.type === "paragraph" ? [node, { type: "reportFigure", attrs: {
+        png: images[index++], width: 250, caption: "Dense image",
+      } }] : [node]);
+    await expect(generateReportPdf(report, { enforcePageLimit: true })).rejects.toThrow(/below 5 MB/);
+  }, 120000);
 
   it("enforces the 120-page cap when enforcePageLimit is enabled", async () => {
     const bigReport = buildExactPageCountReport(121);
