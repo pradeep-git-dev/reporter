@@ -38,7 +38,7 @@ npm start
 
 ## PDF endpoint
 
-`POST /api/pdf/generate` accepts a JSON `ReportConfig` and returns `application/pdf`, a suggested filename in `Content-Disposition`, the rendered page count in `X-Page-Count`, and section ranges in `X-Report-Sections`. Each range is `[kind, index, firstPage, lastPage]`, with a zero-based index in the submitted template or chapter list and one-based physical page numbers. For standalone generation, send `{ "mode": "standalone", "report": ... }` with only the chosen sections enabled. Invalid reports return a JSON error. Requests are limited to 5 MB and generated reports to 50 pages.
+`POST /api/pdf/generate` accepts a JSON `ReportConfig` and returns `application/pdf`, a suggested filename in `Content-Disposition`, the rendered page count in `X-Page-Count`, and section ranges in `X-Report-Sections`. Each range is `[kind, index, firstPage, lastPage]`, with a zero-based index in the submitted template or chapter list and one-based physical page numbers. For standalone generation, send `{ "mode": "standalone", "report": ... }` with only the chosen sections enabled. Invalid reports return a JSON error. Reports support up to 120 physical pages and the finished PDF must be strictly under 5,000,000 bytes. The response includes the verified file size in `X-PDF-Bytes` and the actual received request size in `X-Report-Request-Bytes`. The API streams validated PDF bytes so the 4.5 MB buffered-response limit does not truncate files. Plain JSON or compressed JSON (`application/x-reporter-gzip`) is accepted within a 4.4 MB request limit and 48 MB decoded limit. The builder deduplicates assets, compresses requests and adaptively optimizes images when needed.
 
 ## Known limitations
 
@@ -57,7 +57,7 @@ Use **Figures** in a chapter editor, or paste fenced `mermaid` and `chart` block
 
 Drafts store the source and chart data. Before submitting a PDF request the browser renders figures with Mermaid or ECharts, sanitizes the SVG and rasterizes it on a white canvas at three pixels per requested print point (up to 2,400 pixels per side). It caches recent PNGs by content hash. Reporter's existing pdfmake pagination resolves chapter, heading and figure references after layout. Enable **List of Figures** under Templates to print the index.
 
-External resources, Mermaid configuration directives and diagrams requiring HTML labels are unsupported. Correct a figure flagged by the editor before exporting. The existing PDF request limit of 5 MB applies to all rendered figures and report content together. The server also limits each PNG to 2 MB and total decoded figure area to 40 megapixels. The rendering workflow requires a browser with Web Crypto on HTTPS or localhost.
+External resources, Mermaid configuration directives and diagrams requiring HTML labels are unsupported. Correct a figure flagged by the editor before exporting. The renderer compresses streams, subsets fonts, reuses identical image objects and optimizes images before layout. If the result is too large, progressively smaller or reduced-palette images are tried with pagination recalculated. Selectable text and tables stay as PDF content. The server limits decoded unique image area to 300 megapixels and individual figure dimensions to 2,400 pixels. Extremely complex reports may need smaller images or selected-page exports to meet the 5 MB limit. The rendering workflow requires a browser with Web Crypto on HTTPS or localhost.
 
 Run the production browser checks with a local Chromium executable and a running Reporter server:
 

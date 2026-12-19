@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { pageRangeLabel, pagesInRange, parsePageSelection, uniquePages, type SectionPages } from "@/lib/pdf/page-selection";
+import { verifyPdfBytes } from "@/lib/pdf/response";
+import { formatPdfSize } from "@/lib/pdf/limits";
 import { sanitizeFilename } from "@/lib/pdf/units";
 
 export interface DownloadSection {
@@ -55,6 +57,7 @@ export function PdfDownload({ bytes, filename, count, page, sections }: {
         }
       }
 
+      await verifyPdfBytes(output, pages.length);
       const url = URL.createObjectURL(new Blob([output], { type: "application/pdf" }));
       const link = document.createElement("a");
       link.href = url;
@@ -63,8 +66,8 @@ export function PdfDownload({ bytes, filename, count, page, sections }: {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      setFailure("Could not prepare the download. Try again or choose the full report.");
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "Could not prepare the download. Try again or choose the full report.");
     } finally {
       setBusy(false);
     }
@@ -101,7 +104,7 @@ export function PdfDownload({ bytes, filename, count, page, sections }: {
       </details>
       {failure && <p role="alert">{failure}</p>}
       <div className="download-action">
-        <span className="meta-text" aria-live="polite">{pages.length} {pages.length === 1 ? "page" : "pages"} selected</span>
+        <span className="meta-text" aria-live="polite">{pages.length} {pages.length === 1 ? "page" : "pages"} selected{mode === "full" ? ` · ${formatPdfSize(bytes.byteLength)}` : ""}</span>
         <button className="button download-button" type="button" onClick={download} disabled={busy || !pages.length}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />

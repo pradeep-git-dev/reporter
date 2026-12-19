@@ -10,7 +10,9 @@ import { AcademicFields } from "./academic-fields";
 import { FormatFields } from "./format-fields";
 import { PdfPreview } from "./pdf-preview";
 import type { DownloadSection } from "./pdf-download";
-import { validatePdfResponse } from "@/lib/pdf/response";
+import { readPdfResponse } from "@/lib/pdf/response";
+import { formatPdfSize, MAX_REPORT_PAGES } from "@/lib/pdf/limits";
+import { encodeReportRequest } from "@/lib/pdf/request-body";
 import type { SectionPages } from "@/lib/pdf/page-selection";
 import { StandalonePages } from "./standalone-pages";
 import { Chapters, ReportPageSettings, Templates } from "./report-sections";
@@ -46,6 +48,7 @@ export function Builder() {
   const [preview, setPreview] = useState<Preview>();
   const [selectingPages, setSelectingPages] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const showPreviewButton = useRef<HTMLButtonElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
@@ -160,19 +163,27 @@ export function Builder() {
     setBusy(true);
     setError("");
     try {
-      const prepared = await (await import("@/lib/figures/render")).prepareFigures(selection ?? report);
+      setProgress("Preparing report images…");
+      const prepared = await (await import("@/lib/figures/render")).prepareFigures(selection ?? report, (done, total) => {
+        if (!controller.signal.aborted) setProgress(`Preparing figures (${done} of ${total})…`);
+      });
+      setProgress("Compressing report data…");
+      const body = await encodeReportRequest(selection ? { mode: "standalone", report: prepared } : prepared,
+        () => setProgress("Optimizing images for upload…"));
+      setProgress("Laying out pages, checking the table of contents and optimizing PDF…");
       const response = await fetch("/api/pdf/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(selection ? { mode: "standalone", report: prepared } : prepared),
+        headers: { "Content-Type": body.type },
+        body,
         signal: controller.signal,
       });
       if (!response.ok) {
         const problem = await response.json().catch(() => null);
         throw new Error(problem?.error ?? "PDF generation failed.");
       }
-      const bytes = await response.arrayBuffer();
-      const count = validatePdfResponse(response, bytes);
+      const { bytes, count } = await readPdfResponse(response, (received, total) => {
+        if (total > 0) setProgress(`Receiving PDF (${Math.min(100, Math.round(received / total * 100))}%)…`);
+      });
       const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "report.pdf";
       const rendered = selection ?? report;
       const ranges = JSON.parse(response.headers.get("X-Report-Sections") ?? "[]") as SectionPages[];
@@ -191,7 +202,7 @@ export function Builder() {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "PDF generation failed.");
     } finally {
       pending.current = null;
-      if (!controller.signal.aborted) setBusy(false);
+      if (!controller.signal.aborted) { setBusy(false); setProgress(""); }
     }
   }
 
@@ -214,6 +225,7 @@ export function Builder() {
         <div className="builder-title">
           <div className="builder-breadcrumb"><Icon name="file" width="17" height="17" /> Report builder</div>
           <h1>{report?.academic.projectTitle.trim() || "Your report"}</h1>
+          <p className="meta-text">Up to {MAX_REPORT_PAGES} pages · PDF under 5 MB</p>
           <p className="save-status" role="status"><span className={draftStatus.includes("unavailable") || draftStatus.includes("could not") ? "unsaved-dot" : "saved-dot"} />{draftStatus}</p>
         </div>
         <div className="toolbar builder-actions">
@@ -237,6 +249,7 @@ export function Builder() {
           </details>}
         </div>
       </div>
+      {busy && <p className="notice" role="status" aria-live="polite">{progress || "Preparing report…"}</p>}
       {error && <p role="alert" className="notice">{error}</p>}
       {stale && <p className="notice">Your PDF is out of date. Generate it again to include your edits.</p>}
       {report && selectingPages && <StandalonePages report={report} busy={busy} onGenerate={(selection) => void generate(selection)} onCancel={() => setSelectingPages(false)} />}
@@ -278,7 +291,7 @@ export function Builder() {
           {preview && (
             <section className="panel preview-panel" id="report-preview" aria-label="PDF preview" hidden={!previewOpen}>
               <div className="preview-title">
-                <h2 tabIndex={-1} ref={previewHeading}>{preview.standalone ? "Selected pages preview" : "PDF preview"}</h2>
+                <div><h2 tabIndex={-1} ref={previewHeading}>{preview.standalone ? "Selected pages preview" : "PDF preview"}</h2><p className="meta-text">{preview.count} pages · {formatPdfSize(preview.bytes.byteLength)}</p></div>
                 <button type="button" className="quiet-button" onClick={() => {
                   setPreviewOpen(false);
                   requestAnimationFrame(() => showPreviewButton.current?.focus());

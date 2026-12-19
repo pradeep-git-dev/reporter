@@ -137,9 +137,12 @@ export async function renderFigure(f: Figure) {
   }
 }
 
-export async function prepareFigures(report: ReportConfig) {
+export async function prepareFigures(report: ReportConfig, onProgress?: (done: number, total: number) => void) {
   const copy = structuredClone(report);
-  for (const chapter of copy.chapters.filter((ch) => ch.enabled !== false)) {
+  const chapters = copy.chapters.filter(ch => ch.enabled !== false);
+  const total = chapters.reduce((count, chapter) => count + chapter.content.content.filter(block => block.type === "reportFigure").length, 0);
+  let done = 0;
+  for (const chapter of chapters) {
     for (const block of chapter.content.content) {
       if (block.type !== "reportFigure") continue;
       try {
@@ -147,6 +150,9 @@ export async function prepareFigures(report: ReportConfig) {
           ...block.attrs,
           png: await renderFigure(figure(block.attrs)),
         };
+        onProgress?.(++done, total);
+        // Yield between figures so the browser can paint progress and handle navigation.
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
       } catch (error) {
         throw new Error(
           `Check the figure in “${chapter.title}”. ${error instanceof Error ? error.message : "Rendering failed."}`,

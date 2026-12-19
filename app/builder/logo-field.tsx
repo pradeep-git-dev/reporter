@@ -17,8 +17,8 @@ export function LogoField({ academic, onChange, compact, name = "college logo" }
     const current = ++attempt.current;
     setError("");
     try {
-      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-        throw new Error("Choose a PNG, JPEG, or WebP image up to 2 MB.");
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) {
+        throw new Error("Choose a PNG, JPEG, or WebP image up to 10 MB.");
       }
       const bitmap = await createImageBitmap(file);
       try {
@@ -29,7 +29,13 @@ export function LogoField({ academic, onChange, compact, name = "college logo" }
         const context = canvas.getContext("2d");
         if (!context) throw new Error("This browser could not process the logo.");
         context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        if (current === attempt.current) onChange({ collegeLogo: canvas.toDataURL("image/png") });
+        let encoded = canvas.toDataURL("image/png");
+        // Photographic JPEG uploads can remain JPEG; transparent logos retain PNG.
+        if (file.type === "image/jpeg") {
+          const jpeg = canvas.toDataURL("image/jpeg", 0.92);
+          if (jpeg.length < encoded.length) encoded = jpeg;
+        }
+        if (current === attempt.current) onChange({ collegeLogo: encoded });
       } finally {
         bitmap.close();
       }
