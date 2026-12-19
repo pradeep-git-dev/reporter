@@ -1,3 +1,7 @@
+import { gzipSync } from "node:zlib";
+import { MAX_PDF_BYTES, COMPRESSED_REPORT_TYPE, MAX_DECODED_REPORT_BYTES, validatePdfLimits } from "@/lib/pdf/limits";
+import { serializeReportAssets } from "@/lib/pdf/request-assets";
+import { readPdfResponse } from "@/lib/pdf/response";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { POST } from "@/app/api/pdf/generate/route";
@@ -53,6 +57,35 @@ describe("PDF generation endpoint", () => {
     const response = await submit(JSON.stringify(report));
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({error: "Regenerate the diagram or chart before creating the PDF."});
+  });
+
+  it("accepts compressed asset-deduplicated reports and streams validated PDF bytes", async () => {
+    const report = buildRealisticAcademicReport({ includeLogo: true });
+    const text = serializeReportAssets(report);
+    const response = await POST(new Request("http://localhost/api/pdf/generate", {
+      method: "POST",
+      headers: { "Content-Type": COMPRESSED_REPORT_TYPE },
+      body: new Uint8Array(gzipSync(text)),
+    }));
+    expect(response.status).toBe(200);
+    const { bytes, count } = await readPdfResponse(response);
+    expect(bytes.byteLength).toBe(Number(response.headers.get("X-PDF-Bytes")));
+    expect(count).toBe((await PDFDocument.load(bytes)).getPageCount());
+    expect(bytes.byteLength).toBeLessThan(MAX_PDF_BYTES);
+  });
+
+  it("rejects a gzip body that expands beyond the decoded request limit", async () => {
+    const response = await POST(new Request("http://localhost/api/pdf/generate", {
+      method: "POST", headers: { "Content-Type": COMPRESSED_REPORT_TYPE },
+      body: new Uint8Array(gzipSync(Buffer.alloc(MAX_DECODED_REPORT_BYTES + 1, 32))),
+    }));
+    expect(response.status).toBe(413);
+  });
+
+  it("enforces strict page and byte boundaries", () => {
+    expect(() => validatePdfLimits(120, MAX_PDF_BYTES - 1)).not.toThrow();
+    expect(() => validatePdfLimits(120, MAX_PDF_BYTES)).toThrow(/below 5 MB/);
+    expect(() => validatePdfLimits(121, 1000)).toThrow(/120 pages/);
   });
 
   it("rejects malformed, invalid, and oversized requests", async () => {

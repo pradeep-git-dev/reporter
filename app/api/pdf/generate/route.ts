@@ -4,7 +4,12 @@ import { sanitizeFilename } from "@/lib/pdf/units";
 import type { ReportConfig } from "@/types/report";
 import { CoverLayoutError } from "@/lib/pdf/cover";
 import { EmptyReportError, generateReportPdf, PageLimitError } from "@/lib/pdf/renderer";
-import { MAX_REPORT_PAYLOAD_BYTES, reportConfigSchema } from "@/lib/validation/reportSchema";
+import { reportConfigSchema } from "@/lib/validation/reportSchema";
+
+import { decodeReportRequest, RequestSizeError } from "@/lib/pdf/request-decode";
+import { PdfSizeError } from "@/lib/pdf/limits";
+
+export const maxDuration = 120;
 
 let activeRenders = 0;
 const maxActiveRenders = 2;
@@ -16,38 +21,12 @@ export async function POST(request: Request) {
 
   activeRenders += 1;
   try {
-    if (Number(request.headers.get("content-length")) > MAX_REPORT_PAYLOAD_BYTES) {
-      return Response.json({ error: "Report data exceeds 5 MB." }, { status: 413 });
-    }
-
-    const reader = request.body?.getReader();
-    if (!reader) {
-      return Response.json({ error: "A JSON report is required." }, { status: 400 });
-    }
-
-    const decoder = new TextDecoder();
-    let body = "";
-    let bytes = 0;
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > MAX_REPORT_PAYLOAD_BYTES) {
-          void reader.cancel().catch(() => {});
-          return Response.json({ error: "Report data exceeds 5 MB." }, { status: 413 });
-        }
-        body += decoder.decode(value, { stream: true });
-      }
-      body += decoder.decode();
-    } finally {
-      reader.releaseLock();
-    }
-
     let input: unknown;
+    let receivedBytes: number;
     try {
-      input = JSON.parse(body);
-    } catch {
+      ({ input, receivedBytes } = await decodeReportRequest(request));
+    } catch (error) {
+      if (error instanceof RequestSizeError) return Response.json({ error: "Report data exceeds the request limit. Reduce image complexity or export selected pages." }, { status: 413 });
       return Response.json({ error: "Invalid JSON report." }, { status: 400 });
     }
 
@@ -82,17 +61,30 @@ export async function POST(request: Request) {
       ? (onlySection[0] === "page" ? report.pages[onlySection[1]]?.title : report.chapters[onlySection[1]]?.title)
       : undefined;
     const filename = standalone ? `${pdf.filename.replace(/\.pdf$/, "")}-${sanitizeFilename(sectionName ?? "selected pages")}.pdf` : pdf.filename;
-    return new Response(new Uint8Array(pdf.buffer), {
+    // A genuine streamed response avoids Vercel's buffered-response limit.
+    // The entire file has already been validated before sending headers.
+    let offset = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const end = Math.min(offset + 64 * 1024, pdf.buffer.byteLength);
+        controller.enqueue(new Uint8Array(pdf.buffer.subarray(offset, end)));
+        offset = end;
+        if (offset === pdf.buffer.byteLength) controller.close();
+      },
+    });
+    return new Response(stream, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="${filename}"`,
         "X-Page-Count": String(pdf.pageCount),
+        "X-PDF-Bytes": String(pdf.buffer.byteLength),
+        "X-Report-Request-Bytes": String(receivedBytes),
         "X-Report-Sections": JSON.stringify(pdf.sections),
         "Cache-Control": "no-store",
       },
     });
   } catch (error) {
-    if (error instanceof EmptyReportError || error instanceof FigureImageError || error instanceof PageLimitError || error instanceof CoverLayoutError) {
+    if (error instanceof PdfSizeError || error instanceof EmptyReportError || error instanceof FigureImageError || error instanceof PageLimitError || error instanceof CoverLayoutError) {
       return Response.json({ error: error.message }, { status: 422 });
     }
     return Response.json({ error: "Could not generate the PDF. Check the report content and try again." }, { status: 500 });
